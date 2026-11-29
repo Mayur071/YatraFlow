@@ -33,7 +33,7 @@ public class LocationController {
         LocationResponse response = locationService.createLocation(request);
 
         return ResponseEntity
-                .created(URI.create("/api/admin/locations/" + response.id()))
+                .created(URI.create("/api/v1/admin/locations/" + response.id()))
                 .body(response);
     }
 

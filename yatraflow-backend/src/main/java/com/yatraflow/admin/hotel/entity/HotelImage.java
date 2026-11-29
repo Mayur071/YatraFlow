@@ -18,7 +18,7 @@ import lombok.*;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class HotelImageJava {
+public class HotelImage {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
