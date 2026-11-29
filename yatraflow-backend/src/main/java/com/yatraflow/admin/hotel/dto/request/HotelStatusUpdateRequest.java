@@ -10,15 +10,7 @@ import lombok.Data;
 @Data
 public class HotelStatusUpdateRequest {
 
-    @NotBlank(message = "Image URL is required")
-    @Size(max = 500)
-    private String imageUrl;
+    @NotNull(message = "Hotel status is required")
+    private HotelStatus status;
 
-    @Size(max = 255)
-    private String altText;
-
-    @Min(value = 0, message = "Display order cannot be negative")
-    private Integer displayOrder;
-
-    private Boolean featured;
 }

@@ -11,11 +11,26 @@ public record HotelRoomTypeResponse(
         String name,
         String description,
         RoomTypeCategory category,
+
+        // Occupancy
         Integer maxOccupancy,
+        Integer maxAdults,
+        Integer maxChildren,
+        Integer includedAdults,
+        Integer includedChildren,
+
+        // Bed configuration
         Integer bedCount,
         String bedDescription,
+
+        // Inventory
         Integer totalRooms,
+
+        // Pricing
         BigDecimal basePricePerNight,
+        BigDecimal extraAdultPrice,
+        BigDecimal extraChildPrice,
+
         Boolean breakfastIncluded,
         Boolean refundable,
         Boolean active

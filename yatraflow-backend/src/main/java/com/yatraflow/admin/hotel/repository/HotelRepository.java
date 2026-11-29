@@ -17,4 +17,10 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> , JpaSpecifi
     boolean existsBySlug(String slug);
 
     boolean existsByNameIgnoreCaseAndLocationId(String name, Long locationId);
+
+    boolean existsByNameIgnoreCaseAndLocationIdAndIdNot(
+            String name,
+            Long locationId,
+            Long hotelId
+    );
 }

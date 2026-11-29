@@ -1,8 +1,15 @@
 package com.yatraflow.admin.hotel.services;
 
+import com.yatraflow.admin.hotel.dto.request.*;
+import com.yatraflow.admin.hotel.dto.response.HotelImageResponse;
 import com.yatraflow.admin.hotel.dto.response.HotelResponse;
+import com.yatraflow.admin.hotel.dto.response.HotelRoomInventoryResponse;
+import com.yatraflow.admin.hotel.dto.response.HotelRoomTypeResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
+import java.util.List;
 
 public interface HotelService {
 

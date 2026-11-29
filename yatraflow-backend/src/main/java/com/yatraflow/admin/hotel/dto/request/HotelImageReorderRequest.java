@@ -7,7 +7,7 @@ import lombok.Data;
 import java.util.List;
 
 @Data
-public class HotelImageRecordRequest {
+public class HotelImageReorderRequest {
 
     @NotEmpty(message = "Image order list cannot be empty")
     private List<@NotNull Long> imageIds;

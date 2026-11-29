@@ -5,6 +5,7 @@ import com.yatraflow.admin.hotel.enums.HotelCategory;
 import jakarta.validation.constraints.*;
 import lombok.Data;
 
+import java.time.LocalTime;
 import java.util.Set;
 
 @Data
@@ -47,6 +48,10 @@ public class HotelRequest {
     private Double latitude;
 
     private Double longitude;
+
+    private LocalTime checkInTime;
+
+    private LocalTime checkOutTime;
 
     private Set<HotelAmenity> amenities;
 }

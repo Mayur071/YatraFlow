@@ -39,4 +39,6 @@ public interface HotelRoomInventoryRepository extends JpaRepository<HotelRoomInv
 
     // Count inventory records for a room type
     long countByRoomTypeId(Long roomTypeId);
+
+    boolean existsByRoomTypeId(Long roomTypeId);
 }

@@ -12,12 +12,6 @@ import java.util.List;
 @Entity
 @Table(
         name = "hotel_room_types",
-        uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_hotel_room_type_code",
-                        columnNames = {"room_type_id", "inventory_date"}
-                )
-        },
         indexes = {
                 @Index(name = "idx_room_type_hotel", columnList = "hotel_id")
         }
@@ -34,7 +28,7 @@ public class HotelRoomType {
     private Long id;
 
     @NotBlank
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 50, unique = true)
     private String roomTypeCode;
 
     @NotBlank
@@ -49,10 +43,28 @@ public class HotelRoomType {
     @Column(nullable = false, length = 30)
     private RoomTypeCategory category;
 
+    // Occupancy limits
     @Min(1)
     @Column(nullable = false)
     private Integer maxOccupancy;
 
+    @Min(1)
+    @Column(nullable = false)
+    private Integer maxAdults;
+
+    @Min(0)
+    @Column(nullable = false)
+    private Integer maxChildren;
+
+    @Min(0)
+    @Column(nullable = false)
+    private Integer includedAdults;
+
+    @Min(0)
+    @Column(nullable = false)
+    private Integer includedChildren;
+
+    // Bed configuration
     @Min(1)
     @Column(nullable = false)
     private Integer bedCount;
@@ -60,14 +72,26 @@ public class HotelRoomType {
     @Column(length = 100)
     private String bedDescription;
 
+    // Room availability configuration
     @Min(0)
     @Column(nullable = false)
     private Integer totalRooms;
 
+    // Pricing configuration
     @DecimalMin("0.00")
     @Digits(integer = 10, fraction = 2)
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal basePricePerNight;
+
+    @DecimalMin("0.00")
+    @Digits(integer = 10, fraction = 2)
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal extraAdultPrice;
+
+    @DecimalMin("0.00")
+    @Digits(integer = 10, fraction = 2)
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal extraChildPrice;
 
     @Column(nullable = false)
     @Builder.Default

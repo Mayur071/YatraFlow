@@ -9,8 +9,10 @@ import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
-@Mapper( componentModel = "spring",
-        unmappedTargetPolicy = ReportingPolicy.IGNORE)
+@Mapper(
+        componentModel = "spring",
+        unmappedTargetPolicy = ReportingPolicy.IGNORE
+)
 public interface HotelRoomTypeMapper {
 
     // HotelRoomTypeRequest -> HotelRoomType (Create)
@@ -19,6 +21,9 @@ public interface HotelRoomTypeMapper {
     @Mapping(target = "hotel", source = "hotel")
     @Mapping(target = "active", ignore = true)
     @Mapping(target = "inventory", ignore = true)
+    @Mapping(target = "name", source = "request.name")
+    @Mapping(target = "description", source = "request.description")
+    @Mapping(target = "category", source = "request.category")
     HotelRoomType toEntity(
             HotelRoomTypeRequest request,
             Hotel hotel

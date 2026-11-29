@@ -27,4 +27,11 @@ public interface HotelRoomTypeRepository extends JpaRepository<HotelRoomType, Lo
 
     // Count room types belonging to hotel
     long countByHotelId(Long hotelId);
+
+    Optional<HotelRoomType> findByHotelIdAndNameIgnoreCase(
+            Long hotelId,
+            String name
+    );
+
+    boolean existsByHotelId(Long hotelId);
 }
