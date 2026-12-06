@@ -4,6 +4,7 @@ import com.yatraflow.exception.dto.ErrorResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -150,6 +151,27 @@ public class GlobalExceptionHandler {
                 "Validation failed.",
                 request.getRequestURI(),
                 validationErrors
+        );
+    }
+
+
+    // =========================================================
+// METHOD VALIDATION ERRORS
+// =========================================================
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolationException(
+            ConstraintViolationException ex,
+            HttpServletRequest request
+    ) {
+
+        log.warn("Method validation failed: {}", ex.getMessage());
+
+        return buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Validation failed.",
+                request.getRequestURI(),
+                null
         );
     }
 

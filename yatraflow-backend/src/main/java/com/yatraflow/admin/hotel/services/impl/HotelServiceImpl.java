@@ -690,17 +690,43 @@ public class HotelServiceImpl implements HotelService {
         }
     }
 
+
     private void validateRoomType(HotelRoomTypeRequest request) {
+
+        // Maximum adult capacity cannot exceed total room occupancy.
+        if (request.getMaxAdults() > request.getMaxOccupancy()) {
+            throw new BusinessException(
+                    "Maximum adults cannot exceed total room occupancy."
+            );
+        }
+
+        // Maximum child capacity cannot exceed total room occupancy.
+        if (request.getMaxChildren() > request.getMaxOccupancy()) {
+            throw new BusinessException(
+                    "Maximum children cannot exceed total room occupancy."
+            );
+        }
+
         if (request.getIncludedAdults() > request.getMaxAdults()) {
-            throw new BusinessException("Included adults cannot exceed maximum allowed adults.");
+            throw new BusinessException(
+                    "Included adults cannot exceed maximum allowed adults."
+            );
         }
+
         if (request.getIncludedChildren() > request.getMaxChildren()) {
-            throw new BusinessException("Included children cannot exceed maximum allowed children.");
+            throw new BusinessException(
+                    "Included children cannot exceed maximum allowed children."
+            );
         }
-        if ((request.getIncludedAdults() + request.getIncludedChildren()) > request.getMaxOccupancy()) {
-            throw new BusinessException("Included guest count cannot exceed total maximum occupancy.");
+
+        if ((long) request.getIncludedAdults() + request.getIncludedChildren()
+                > request.getMaxOccupancy()) {
+            throw new BusinessException(
+                    "Included guest count cannot exceed total maximum occupancy."
+            );
         }
     }
+
 
     private void validateInventoryRequest(HotelRoomInventoryRequest request) {
         if (request.getInventoryDate() == null) {
