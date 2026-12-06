@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -92,8 +92,7 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldReturnCorrectPriceForMultipleNights() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 1);
+        HotelPriceCalculationRequest request = createRequest(2, 1);
 
         mockValidHotelAndRoomType();
 
@@ -103,11 +102,7 @@ class HotelPricingServiceImplTest {
         ));
 
         HotelPriceCalculationResponse response =
-                pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                );
+                pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
         assertNotNull(response);
 
@@ -119,17 +114,10 @@ class HotelPricingServiceImplTest {
 
         assertEquals(2, response.totalNights());
 
-        assertEquals(new BigDecimal("6200.00"),
-                response.roomBasePrice());
-
-        assertEquals(new BigDecimal("0.00"),
-                response.extraAdultPrice());
-
-        assertEquals(new BigDecimal("1000.00"),
-                response.extraChildCharges());
-
-        assertEquals(new BigDecimal("7200.00"),
-                response.totalAmount());
+        assertEquals(new BigDecimal("6200.00"), response.roomBasePrice());
+        assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
+        assertEquals(new BigDecimal("1000.00"), response.extraChildCharges());
+        assertEquals(new BigDecimal("7200.00"), response.totalAmount());
 
         assertEquals(2, response.nightlyBreakdown().size());
 
@@ -142,13 +130,16 @@ class HotelPricingServiceImplTest {
                 new BigDecimal("3700.00"),
                 response.nightlyBreakdown().get(1).totalPrice()
         );
+
+        verify(inventoryRepository).findByRoomTypeIdAndInventoryDateBetweenOrderByInventoryDateAsc(
+                ROOM_TYPE_ID, checkIn, checkOut.minusDays(1)
+        );
     }
 
     @Test
     void calculatePrice_shouldApplyExtraAdultCharges() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(3, 0);
+        HotelPriceCalculationRequest request = createRequest(3, 0);
 
         mockValidHotelAndRoomType();
 
@@ -158,28 +149,16 @@ class HotelPricingServiceImplTest {
         ));
 
         HotelPriceCalculationResponse response =
-                pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                );
+                pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
-        assertEquals(
-                new BigDecimal("1600.00"),
-                response.extraAdultPrice()
-        );
-
-        assertEquals(
-                new BigDecimal("7600.00"),
-                response.totalAmount()
-        );
+        assertEquals(new BigDecimal("1600.00"), response.extraAdultPrice());
+        assertEquals(new BigDecimal("7600.00"), response.totalAmount());
     }
 
     @Test
     void calculatePrice_shouldNotApplyExtraGuestChargesWhenWithinIncludedOccupancy() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         mockValidHotelAndRoomType();
 
@@ -189,33 +168,17 @@ class HotelPricingServiceImplTest {
         ));
 
         HotelPriceCalculationResponse response =
-                pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                );
+                pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
-        assertEquals(
-                new BigDecimal("0.00"),
-                response.extraAdultPrice()
-        );
-
-        assertEquals(
-                new BigDecimal("0.00"),
-                response.extraChildCharges()
-        );
-
-        assertEquals(
-                new BigDecimal("6000.00"),
-                response.totalAmount()
-        );
+        assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
+        assertEquals(new BigDecimal("0.00"), response.extraChildCharges());
+        assertEquals(new BigDecimal("6000.00"), response.totalAmount());
     }
 
     @Test
     void calculatePrice_shouldReturnCorrectNightlyBreakdown() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         mockValidHotelAndRoomType();
 
@@ -225,11 +188,7 @@ class HotelPricingServiceImplTest {
         ));
 
         HotelPriceCalculationResponse response =
-                pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                );
+                pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
         assertEquals(2, response.nightlyBreakdown().size());
 
@@ -243,10 +202,29 @@ class HotelPricingServiceImplTest {
                 response.nightlyBreakdown().get(1).basePrice()
         );
 
-        assertEquals(
-                new BigDecimal("6000.00"),
-                response.totalAmount()
-        );
+        assertEquals(new BigDecimal("6000.00"), response.totalAmount());
+    }
+
+    @Test
+    void calculatePrice_shouldMultiplyBasePriceBySelectedRoomCount() {
+
+        HotelPriceCalculationRequest request = createRequest(2, 0);
+        request.setRooms(2);
+
+        mockValidHotelAndRoomType();
+
+        mockInventory(List.of(
+                createInventory(checkIn, 2, 0, 0, 0, "3000.00"),
+                createInventory(checkIn.plusDays(1), 2, 0, 0, 0, "3000.00")
+        ));
+
+        HotelPriceCalculationResponse response =
+                pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
+
+        assertEquals(new BigDecimal("12000.00"), response.roomBasePrice());
+        assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
+        assertEquals(new BigDecimal("0.00"), response.extraChildCharges());
+        assertEquals(new BigDecimal("12000.00"), response.totalAmount());
     }
 
     // =========================================================
@@ -256,28 +234,21 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenInventoryIsMissing() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         mockValidHotelAndRoomType();
-
         mockInventory(List.of());
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenRoomIsSoldOut() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         mockValidHotelAndRoomType();
 
@@ -288,19 +259,33 @@ class HotelPricingServiceImplTest {
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+    }
+
+    @Test
+    void calculatePrice_shouldThrowExceptionWhenSelectedRoomsExceedAvailability() {
+
+        HotelPriceCalculationRequest request = createRequest(2, 0);
+        request.setRooms(2);
+
+        mockValidHotelAndRoomType();
+
+        mockInventory(List.of(
+                createInventory(checkIn, 1, 0, 0, 0, "3000.00"),
+                createInventory(checkIn.plusDays(1), 5, 0, 0, 0, "3000.00")
+        ));
+
+        assertThrows(
+                BusinessException.class,
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenInventoryPriceIsInvalid() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         mockValidHotelAndRoomType();
 
@@ -311,11 +296,24 @@ class HotelPricingServiceImplTest {
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+    }
+
+    @Test
+    void calculatePrice_shouldThrowExceptionWhenInventoryDateIsMissing() {
+
+        HotelPriceCalculationRequest request = createRequest(2, 0);
+
+        mockValidHotelAndRoomType();
+
+        mockInventory(List.of(
+                createInventory(checkIn, 10, 0, 0, 0, "3000.00")
+        ));
+
+        assertThrows(
+                BusinessException.class,
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
     }
 
@@ -326,17 +324,14 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenHotelIsInactive() {
 
-        hotel.setActive(false);
-
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.of(hotel));
+        when(hotelRepository.findActiveCustomerHotelById(
+                HOTEL_ID, HotelStatus.ACTIVE
+        )).thenReturn(Optional.empty());
 
         assertThrows(
-                BusinessException.class,
+                ResourceNotFoundException.class,
                 () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        createRequest(2, 0)
+                        HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
 
@@ -346,33 +341,31 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenHotelIsNotActiveStatus() {
 
-        hotel.setStatus(HotelStatus.SUSPENDED);
-
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.of(hotel));
+        when(hotelRepository.findActiveCustomerHotelById(
+                HOTEL_ID, HotelStatus.ACTIVE
+        )).thenReturn(Optional.empty());
 
         assertThrows(
-                BusinessException.class,
+                ResourceNotFoundException.class,
                 () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        createRequest(2, 0)
+                        HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
+
+        verifyNoInteractions(roomTypeRepository, inventoryRepository);
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenHotelDoesNotExist() {
 
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.empty());
+        when(hotelRepository.findActiveCustomerHotelById(
+                HOTEL_ID, HotelStatus.ACTIVE
+        )).thenReturn(Optional.empty());
 
         assertThrows(
                 ResourceNotFoundException.class,
                 () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        createRequest(2, 0)
+                        HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
     }
@@ -386,8 +379,7 @@ class HotelPricingServiceImplTest {
 
         roomType.setActive(false);
 
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.of(hotel));
+        mockValidHotel();
 
         when(roomTypeRepository.findByIdAndHotelId(
                 ROOM_TYPE_ID, HOTEL_ID
@@ -396,9 +388,7 @@ class HotelPricingServiceImplTest {
         assertThrows(
                 BusinessException.class,
                 () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        createRequest(2, 0)
+                        HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
 
@@ -408,8 +398,7 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenRoomTypeDoesNotBelongToHotel() {
 
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.of(hotel));
+        mockValidHotel();
 
         when(roomTypeRepository.findByIdAndHotelId(
                 ROOM_TYPE_ID, HOTEL_ID
@@ -418,11 +407,11 @@ class HotelPricingServiceImplTest {
         assertThrows(
                 ResourceNotFoundException.class,
                 () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        createRequest(2, 0)
+                        HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
+
+        verifyNoInteractions(inventoryRepository);
     }
 
     // =========================================================
@@ -432,18 +421,13 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenAdultCountExceedsLimit() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(4, 0);
+        HotelPriceCalculationRequest request = createRequest(4, 0);
 
         mockValidHotelAndRoomType();
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
 
         verifyNoInteractions(inventoryRepository);
@@ -452,37 +436,31 @@ class HotelPricingServiceImplTest {
     @Test
     void calculatePrice_shouldThrowExceptionWhenChildCountExceedsLimit() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 3);
+        HotelPriceCalculationRequest request = createRequest(2, 3);
 
         mockValidHotelAndRoomType();
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(inventoryRepository);
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenTotalOccupancyExceedsLimit() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(3, 1);
+        HotelPriceCalculationRequest request = createRequest(3, 1);
 
         mockValidHotelAndRoomType();
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(inventoryRepository);
     }
 
     // =========================================================
@@ -494,66 +472,77 @@ class HotelPricingServiceImplTest {
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        null
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, null)
+        );
+
+        verifyNoInteractions(
+                hotelRepository, roomTypeRepository, inventoryRepository
         );
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenCheckInDateIsToday() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
+        HotelPriceCalculationRequest request = createRequest(2, 0);
 
         request.setCheckInDate(LocalDate.now());
         request.setCheckOutDate(LocalDate.now().plusDays(1));
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+
+        verifyNoInteractions(
+                hotelRepository, roomTypeRepository, inventoryRepository
         );
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenCheckOutIsBeforeCheckIn() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
-
+        HotelPriceCalculationRequest request = createRequest(2, 0);
         request.setCheckOutDate(checkIn);
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+
+        verifyNoInteractions(
+                hotelRepository, roomTypeRepository, inventoryRepository
         );
     }
 
     @Test
     void calculatePrice_shouldThrowExceptionWhenStayExceedsMaximumNights() {
 
-        HotelPriceCalculationRequest request =
-                createRequest(2, 0);
-
+        HotelPriceCalculationRequest request = createRequest(2, 0);
         request.setCheckOutDate(checkIn.plusDays(31));
 
         assertThrows(
                 BusinessException.class,
-                () -> pricingService.calculatePrice(
-                        HOTEL_ID,
-                        ROOM_TYPE_ID,
-                        request
-                )
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+
+        verifyNoInteractions(
+                hotelRepository, roomTypeRepository, inventoryRepository
+        );
+    }
+
+    @Test
+    void calculatePrice_shouldThrowExceptionWhenRoomCountIsInvalid() {
+
+        HotelPriceCalculationRequest request = createRequest(2, 0);
+        request.setRooms(0);
+
+        assertThrows(
+                BusinessException.class,
+                () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
+        );
+
+        verifyNoInteractions(
+                hotelRepository, roomTypeRepository, inventoryRepository
         );
     }
 
@@ -573,14 +562,21 @@ class HotelPricingServiceImplTest {
         request.setCheckOutDate(checkOut);
         request.setAdults(adults);
         request.setChildren(children);
+        request.setRooms(1);
 
         return request;
     }
 
+    private void mockValidHotel() {
+
+        when(hotelRepository.findActiveCustomerHotelById(
+                HOTEL_ID, HotelStatus.ACTIVE
+        )).thenReturn(Optional.of(hotel));
+    }
+
     private void mockValidHotelAndRoomType() {
 
-        when(hotelRepository.findById(HOTEL_ID))
-                .thenReturn(Optional.of(hotel));
+        mockValidHotel();
 
         when(roomTypeRepository.findByIdAndHotelId(
                 ROOM_TYPE_ID, HOTEL_ID
@@ -607,8 +603,7 @@ class HotelPricingServiceImplTest {
             String price
     ) {
 
-        HotelRoomInventory inventory =
-                new HotelRoomInventory();
+        HotelRoomInventory inventory = new HotelRoomInventory();
 
         inventory.setInventoryDate(date);
         inventory.setTotalRooms(totalRooms);

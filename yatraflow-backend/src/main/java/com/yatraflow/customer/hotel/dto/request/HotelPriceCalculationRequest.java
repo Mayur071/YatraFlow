@@ -27,4 +27,8 @@ public class HotelPriceCalculationRequest {
     @NotNull(message = "Child count is required")
     @Min(value = 0, message = "Child count cannot be negative")
     private Integer children;
+
+    @NotNull(message = "Room count is required")
+    @Min(value = 1, message = "At least one room is required")
+    private Integer rooms;
 }

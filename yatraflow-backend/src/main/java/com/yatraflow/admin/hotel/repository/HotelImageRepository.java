@@ -1,6 +1,7 @@
 package com.yatraflow.admin.hotel.repository;
 
 import com.yatraflow.admin.hotel.entity.HotelImage;
+import com.yatraflow.admin.hotel.repository.projection.HotelImageSummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -31,4 +32,22 @@ public interface HotelImageRepository extends JpaRepository<HotelImage, Long> {
     @Modifying
     @Query("UPDATE HotelImage hi SET hi.featured = CASE WHEN hi.id = :imageId THEN true ELSE false END WHERE hi.hotel.id = :hotelId")
     int updateFeaturedImage(@Param("hotelId") Long hotelId, @Param("imageId") Long imageId);
+
+    List<HotelImage> findByHotelIdInOrderByDisplayOrderAsc(
+            List<Long> hotelIds
+    );
+
+    @Query("""
+        SELECT
+            hi.hotel.id AS hotelId,
+            hi.imageUrl AS imageUrl,
+            hi.featured AS featured,
+            hi.displayOrder AS displayOrder
+        FROM HotelImage hi
+        WHERE hi.hotel.id IN :hotelIds
+        ORDER BY hi.hotel.id, hi.displayOrder
+        """)
+    List<HotelImageSummary> findImageSummariesByHotelIds(
+            @Param("hotelIds") List<Long> hotelIds
+    );
 }

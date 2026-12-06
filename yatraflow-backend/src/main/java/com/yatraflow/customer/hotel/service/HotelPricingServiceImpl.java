@@ -80,7 +80,8 @@ public class HotelPricingServiceImpl implements HotelPricingService {
                         roomTypeId,
                         request.getCheckInDate(),
                         request.getCheckOutDate(),
-                        nights
+                        nights,
+                        request.getRooms()
                 );
 
         return buildPriceResponse(
@@ -109,9 +110,16 @@ public class HotelPricingServiceImpl implements HotelPricingService {
             );
         }
 
+
         if (request == null) {
             throw new BusinessException(
                     "Price calculation request is required."
+            );
+        }
+
+        if (request.getRooms() == null || request.getRooms() < 1) {
+            throw new BusinessException(
+                    "At least one room is required."
             );
         }
 
@@ -164,10 +172,11 @@ public class HotelPricingServiceImpl implements HotelPricingService {
 
     private Hotel getBookableHotel(Long hotelId) {
 
-        Hotel hotel = hotelRepository.findById(hotelId)
+        Hotel hotel = hotelRepository
+                .findActiveCustomerHotelById(hotelId, HotelStatus.ACTIVE)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
-                                "Hotel not found with ID: " + hotelId
+                                "Active hotel not found with ID: " + hotelId
                         )
                 );
 
@@ -277,24 +286,29 @@ public class HotelPricingServiceImpl implements HotelPricingService {
 
         int adults = request.getAdults();
         int children = request.getChildren();
+        int rooms = request.getRooms();
 
         long totalGuests = (long) adults + children;
 
-        if (adults > roomType.getMaxAdults()) {
+        long maxAdults = (long) roomType.getMaxAdults() * rooms;
+        long maxChildren = (long) roomType.getMaxChildren() * rooms;
+        long maxOccupancy = (long) roomType.getMaxOccupancy() * rooms;
+
+        if (adults > maxAdults) {
             throw new BusinessException(
-                    "Adult count exceeds the room's maximum adult capacity."
+                    "Adult count exceeds the maximum capacity of selected rooms."
             );
         }
 
-        if (children > roomType.getMaxChildren()) {
+        if (children > maxChildren) {
             throw new BusinessException(
-                    "Children count exceeds the room's maximum child capacity."
+                    "Children count exceeds the maximum capacity of selected rooms."
             );
         }
 
-        if (totalGuests > roomType.getMaxOccupancy()) {
+        if (totalGuests > maxOccupancy) {
             throw new BusinessException(
-                    "Total guests exceed the room's maximum occupancy."
+                    "Total guests exceed the maximum occupancy of selected rooms."
             );
         }
     }
@@ -330,7 +344,8 @@ public class HotelPricingServiceImpl implements HotelPricingService {
             Long roomTypeId,
             LocalDate checkInDate,
             LocalDate checkOutDate,
-            long expectedNights
+            long expectedNights,
+            int expectedRooms
     ) {
 
         LocalDate lastNight = checkOutDate.minusDays(1);
@@ -377,10 +392,9 @@ public class HotelPricingServiceImpl implements HotelPricingService {
 
             long availableRooms = (long) totalRooms - occupiedRooms;
 
-            if (availableRooms <= 0) {
+            if (availableRooms < expectedRooms) {
                 throw new BusinessException(
-                        "Rooms are sold out on selected date: "
-                                + inventoryDate
+                        "Insufficient rooms available for date: " + inventoryDate
                 );
             }
 
@@ -440,14 +454,20 @@ public class HotelPricingServiceImpl implements HotelPricingService {
             Map<LocalDate, HotelRoomInventory> inventoryByDate
     ) {
 
-        int extraAdults = Math.max(
-                0,
-                request.getAdults() - roomType.getIncludedAdults()
+        int rooms = request.getRooms();
+
+        long includedAdults =
+                (long) roomType.getIncludedAdults() * rooms;
+
+        long includedChildren =
+                (long) roomType.getIncludedChildren() * rooms;
+
+        int extraAdults = Math.toIntExact(
+                Math.max(0L, (long) request.getAdults() - includedAdults)
         );
 
-        int extraChildren = Math.max(
-                0,
-                request.getChildren() - roomType.getIncludedChildren()
+        int extraChildren = Math.toIntExact(
+                Math.max(0L, (long) request.getChildren() - includedChildren)
         );
 
         BigDecimal extraAdultChargePerNight =
@@ -472,6 +492,7 @@ public class HotelPricingServiceImpl implements HotelPricingService {
                     inventoryByDate.get(currentDate);
 
             BigDecimal basePrice = inventory.getPricePerNight()
+                    .multiply(BigDecimal.valueOf(rooms))
                     .setScale(MONEY_SCALE, ROUNDING_MODE);
 
             BigDecimal nightlyTotal = basePrice

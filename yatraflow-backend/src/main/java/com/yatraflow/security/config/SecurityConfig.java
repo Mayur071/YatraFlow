@@ -31,8 +31,6 @@ public class SecurityConfig {
 
     private final GitHubOAuth2UserService gitHubOAuth2UserService;
 
-    private final GoogleOidcUserService getGoogleOidcUserService;
-
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
 
     @Bean
@@ -94,6 +92,21 @@ public class SecurityConfig {
                         // User + Admin
                         .requestMatchers("/api/v1/user/**")
                         .hasAnyRole("USER", "ADMIN")
+
+                        // Public Customer Hotel Discovery APIs
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/customer/hotels",
+                                "/api/v1/customer/hotels/*",
+                                "/api/v1/customer/hotels/*/rooms",
+                                "/api/v1/customer/hotels/*/images"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/customer/hotels/*/room-types/*/availability",
+                                "/api/v1/customer/hotels/*/room-types/*/price"
+                        ).permitAll()
 
                         .anyRequest().authenticated()
                 )
