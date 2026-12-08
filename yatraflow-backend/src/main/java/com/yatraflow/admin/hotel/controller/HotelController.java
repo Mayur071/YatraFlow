@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -384,5 +385,30 @@ public class HotelController {
     ) {
         hotelService.deleteRoomInventory(hotelId, roomTypeId, inventoryId);
         return ResponseEntity.noContent().build();
+    }
+
+
+    @Operation(summary = "Upload a hotel image to Cloudinary")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Hotel image uploaded"),
+            @ApiResponse(responseCode = "400", description = "Invalid image"),
+            @ApiResponse(responseCode = "404", description = "Hotel not found")
+    })
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping(
+            value = "/{hotelId}/images/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<HotelImageResponse> uploadHotelImage(
+            @PathVariable @Positive Long hotelId,
+            @Valid @ModelAttribute HotelImageUploadRequest request
+    ) {
+
+        HotelImageResponse response = hotelService.uploadHotelImage(
+                hotelId,
+                request
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

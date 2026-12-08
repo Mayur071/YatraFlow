@@ -1,3 +1,4 @@
+
 package com.yatraflow.admin.hotel.entity;
 
 import jakarta.persistence.*;
@@ -27,6 +28,11 @@ public class HotelImage {
     @NotBlank
     @Column(nullable = false, length = 500)
     private String imageUrl;
+
+    // Cloudinary asset identifier.
+    // Nullable to support existing URL-based images.
+    @Column(name = "public_id", length = 255)
+    private String publicId;
 
     @Size(max = 255)
     private String altText;

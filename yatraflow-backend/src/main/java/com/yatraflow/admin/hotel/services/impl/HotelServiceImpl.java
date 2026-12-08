@@ -10,6 +10,8 @@ import com.yatraflow.admin.hotel.repository.specification.HotelSpecification;
 import com.yatraflow.admin.hotel.services.HotelService;
 import com.yatraflow.admin.location.entity.Location;
 import com.yatraflow.admin.location.repository.LocationRepository;
+import com.yatraflow.common.storage.ImageStorageService;
+import com.yatraflow.common.storage.StoredImage;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceAlreadyExistsException;
 import com.yatraflow.exception.ResourceNotFoundException;
@@ -51,6 +53,7 @@ public class HotelServiceImpl implements HotelService {
     private final HotelRoomTypeMapper hotelRoomTypeMapper;
     private final HotelRoomTypeInventoryMapper inventoryMapper;
 
+    private final ImageStorageService imageStorageService;
     // =========================================================
     // HOTEL CRUD
     // =========================================================
@@ -580,6 +583,101 @@ public class HotelServiceImpl implements HotelService {
         }
 
         hotelRoomInventoryRepository.delete(inventory);
+    }
+
+    @Override
+    @Transactional
+    public HotelImageResponse uploadHotelImage(
+            Long hotelId,
+            HotelImageUploadRequest request
+    ) {
+
+        log.info("Uploading image for hotel id={}", hotelId);
+
+        // Step 1: Verify hotel exists
+        Hotel hotel = findHotel(hotelId);
+
+        // Step 2: Determine image metadata
+        int currentCount = Math.toIntExact(
+                hotelImageRepository.countByHotelId(hotelId)
+        );
+
+        boolean makeFeatured = Boolean.TRUE.equals(request.getFeatured());
+
+        if (makeFeatured
+                && hotelImageRepository.existsByHotelIdAndFeaturedTrue(hotelId)) {
+
+            throw new BusinessException(
+                    "Hotel already has a featured image. Unfeature the existing image first."
+            );
+        }
+
+        int displayOrder = request.getDisplayOrder() != null
+                ? request.getDisplayOrder()
+                : currentCount;
+
+        // Step 3: Upload image to Cloudinary
+        StoredImage storedImage = imageStorageService.upload(
+                request.getFile(),
+                "yatraflow/hotels"
+        );
+
+        try {
+
+            // Step 4: Create database entity
+            HotelImage hotelImage = HotelImage.builder()
+                    .hotel(hotel)
+                    .imageUrl(storedImage.imageUrl())
+                    .publicId(storedImage.publicId())
+                    .altText(request.getAltText())
+                    .displayOrder(displayOrder)
+                    .featured(makeFeatured)
+                    .build();
+
+            // Step 5: Persist and flush to detect database errors here
+            HotelImage savedImage = hotelImageRepository.saveAndFlush(hotelImage);
+
+            log.info(
+                    "Hotel image saved successfully. Hotel id={}, Image id={}, Public ID={}",
+                    hotelId,
+                    savedImage.getId(),
+                    storedImage.publicId()
+            );
+
+            return hotelImageMapper.toResponse(savedImage);
+
+        } catch (RuntimeException exception) {
+
+            // Step 6: Compensating action if database persistence fails
+            log.error(
+                    "Database persistence failed after Cloudinary upload. Hotel id={}, Public ID={}",
+                    hotelId,
+                    storedImage.publicId(),
+                    exception
+            );
+
+            try {
+
+                imageStorageService.delete(storedImage.publicId());
+
+                log.info(
+                        "Uploaded Cloudinary image cleaned up successfully. Public ID={}",
+                        storedImage.publicId()
+                );
+
+            } catch (RuntimeException cleanupException) {
+
+                log.error(
+                        "CRITICAL: Cloudinary cleanup failed. Manual cleanup or retry required. Public ID={}",
+                        storedImage.publicId(),
+                        cleanupException
+                );
+
+                exception.addSuppressed(cleanupException);
+            }
+
+            throw exception;
+        }
     }
 
     // =========================================================

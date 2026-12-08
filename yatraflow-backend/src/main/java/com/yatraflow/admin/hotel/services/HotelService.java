@@ -162,4 +162,10 @@ public interface HotelService {
             Long roomTypeId,
             Long inventoryId
     );
+
+
+    HotelImageResponse uploadHotelImage(
+            Long hotelId,
+            HotelImageUploadRequest request
+    );
 }
