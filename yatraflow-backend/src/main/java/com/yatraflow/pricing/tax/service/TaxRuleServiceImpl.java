@@ -29,6 +29,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
+import java.util.ArrayList;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -181,7 +184,7 @@ public class TaxRuleServiceImpl implements TaxRuleService {
                 .findActiveRulesForDate(date)
                 .stream()
                 .map(taxRuleMapper::toResponse)
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
 
         log.debug(
                 "Active tax rules fetched. date={}, count={}",

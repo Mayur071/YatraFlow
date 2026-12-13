@@ -123,4 +123,19 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("Unable to save user.");
         }
     }
+
+    @Override
+    @Transactional
+    public User getUserByEmailWithRoles(String email) {
+
+        log.info("Fetching user with roles | email={}", email);
+
+        return userRepository.findByEmailWithRoles(email)
+                .orElseThrow(() -> {
+                    log.warn("User not found with email: {}", email);
+                    return new UnauthorizedException(
+                            "Invalid refresh token."
+                    );
+                });
+    }
 }

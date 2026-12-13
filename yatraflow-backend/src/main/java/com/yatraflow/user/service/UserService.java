@@ -25,6 +25,8 @@ public interface UserService {
 
     User save(User user);
 
+    User getUserByEmailWithRoles(String email);
+
 
 
 //    Future methods

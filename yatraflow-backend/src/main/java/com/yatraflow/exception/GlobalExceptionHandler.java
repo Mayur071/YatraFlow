@@ -15,6 +15,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -265,5 +266,29 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(status)
                 .body(response);
+    }
+
+    // =========================================================
+// INVALID REQUEST PARAMETER / PATH VARIABLE
+// =========================================================
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleMethodArgumentTypeMismatch(
+            MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request
+    ) {
+
+        log.warn(
+                "Invalid request parameter: {} = {}",
+                ex.getName(),
+                ex.getValue()
+        );
+
+        return buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Invalid value provided for parameter: " + ex.getName(),
+                request.getRequestURI(),
+                null
+        );
     }
 }

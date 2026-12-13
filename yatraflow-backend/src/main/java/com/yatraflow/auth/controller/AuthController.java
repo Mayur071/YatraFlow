@@ -138,7 +138,7 @@ public class AuthController {
 
         log.debug("Refresh token validated | email={}", email);
 
-        User user =  userService.getUserByEmail(email);
+        User user = userService.getUserByEmailWithRoles(email);
 
         if (!"REFRESH".equals(jwtService.extractTokenType(refreshToken))
                 || !jwtService.extractUserId(refreshToken).equals(user.getId())) {

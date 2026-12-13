@@ -1,3 +1,4 @@
+
 package com.yatraflow.security.jwt;
 
 import com.yatraflow.user.entity.User;
@@ -27,7 +28,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String ACCESS_TOKEN_COOKIE = "access_token";
 
     private final JwtService jwtService;
-
     private final UserService userService;
 
     @Override
@@ -35,12 +35,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String uri = request.getRequestURI();
 
-        return uri.startsWith("/api/v1/auth/")
-                || uri.startsWith("/oauth2")
-                || uri.startsWith("/login/oauth2");
+        // JWT filter applies only to REST APIs.
+        // Preserve OAuth2 authorization and callback flow.
+        return !uri.startsWith("/api/")
+                || uri.startsWith("/api/v1/auth/")
+                || uri.startsWith("/oauth2/")
+                || uri.startsWith("/login/oauth2/");
     }
-
-
 
     @Override
     protected void doFilterInternal(
@@ -49,13 +50,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        log.info("JWT Filter Executed | URI: {}", request.getRequestURI());
+        String uri = request.getRequestURI();
 
-        String token = extractTokenFromCookie(request);
+        log.debug("JWT authentication started | URI={}", uri);
 
-        log.info("Access Token Cookie Present: {}", token != null);
+        /*
+         * Important:
+         * Do not trust an existing HTTP session authentication
+         * for REST API requests.
+         *
+         * Only a valid JWT can authenticate these requests.
+         */
+        SecurityContextHolder.setContext(
+                SecurityContextHolder.createEmptyContext()
+        );
 
-        if (token == null) {
+        String token = extractTokenFromRequest(request);
+
+        if (token == null || token.isBlank()) {
+            log.debug("JWT missing | URI={}", uri);
+
+            // Continue to Spring Security authorization.
+            // Public APIs remain accessible.
+            // Protected APIs will receive 401.
             filterChain.doFilter(request, response);
             return;
         }
@@ -63,87 +80,55 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String username = jwtService.extractUsername(token);
 
-            log.info("JWT Username Extracted: {}", username);
-
-            log.info(
-                    "Existing Authentication: {}",
-                    SecurityContextHolder.getContext().getAuthentication()
-            );
-
-            // Fetch user associated with JWT
             User user = userService.getUserByEmail(username);
 
-            // Validate account and JWT
-            if (Boolean.TRUE.equals(user.getEnabled())
-                    && !Boolean.TRUE.equals(user.getAccountLocked())
-                    && jwtService.isTokenValid(token, user)) {
+            if (!Boolean.TRUE.equals(user.getEnabled())
+                    || Boolean.TRUE.equals(user.getAccountLocked())
+                    || !jwtService.isTokenValid(token, user)) {
 
-                List<SimpleGrantedAuthority> authorities =
-                        jwtService.extractRoles(token)
-                                .stream()
-                                .map(SimpleGrantedAuthority::new)
-                                .toList();
-
-                log.info("JWT Extracted Roles: {}", jwtService.extractRoles(token));
-                log.info("Granted Authorities: {}", authorities);
-
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                user,
-                                null,
-                                authorities
-                        );
-
-                // Set JWT authentication, replacing existing OAuth2 authentication
-                SecurityContextHolder.getContext()
-                        .setAuthentication(authentication);
-
-                log.info(
-                        "Authenticated Authorities: {}",
-                        SecurityContextHolder.getContext()
-                                .getAuthentication()
-                                .getAuthorities()
-                );
-
-                log.info(
-                        "Security Context Authentication Set: {}",
-                        SecurityContextHolder.getContext().getAuthentication() != null
-                );
-
-                log.debug("JWT authentication successful for user: {}", username);
+                unauthorized(response);
+                return;
             }
+
+            List<SimpleGrantedAuthority> authorities =
+                    jwtService.extractRoles(token)
+                            .stream()
+                            .map(SimpleGrantedAuthority::new)
+                            .toList();
+
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(
+                            user,
+                            null,
+                            authorities
+                    );
+
+            SecurityContextHolder.getContext()
+                    .setAuthentication(authentication);
+
+            log.debug(
+                    "JWT authentication successful | userId={} | URI={}",
+                    user.getId(),
+                    uri
+            );
+
+            filterChain.doFilter(request, response);
 
         } catch (RuntimeException ex) {
 
             log.debug(
-                    "JWT authentication failed for request: {}",
-                    request.getRequestURI(),
+                    "JWT authentication failed | URI={}",
+                    uri,
                     ex
             );
 
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-
-            response.getWriter().write(
-                    "{\"error\":\"Unauthorized\",\"message\":\"Invalid or expired authentication token.\"}"
-            );
-
-            return;
+            SecurityContextHolder.clearContext();
+            unauthorized(response);
         }
-
-        filterChain.doFilter(request, response);
     }
 
+    private String extractTokenFromRequest(HttpServletRequest request) {
 
-
-
-    // =========================================================
-    // Extract JWT from Cookie
-    // =========================================================
-
-    private String extractTokenFromCookie(HttpServletRequest request) {
-
-        // First: extract token from Authorization header
         String authorizationHeader = request.getHeader("Authorization");
 
         if (authorizationHeader != null
@@ -151,7 +136,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return authorizationHeader.substring(7);
         }
 
-        // Fallback: extract token from cookie
         Cookie[] cookies = request.getCookies();
 
         if (cookies == null) {
@@ -165,5 +149,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .orElse(null);
     }
 
+    private void unauthorized(HttpServletResponse response)
+            throws IOException {
 
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+
+        response.getWriter().write(
+                "{\"error\":\"Unauthorized\",\"message\":\"Invalid or expired authentication token.\"}"
+        );
+    }
 }
