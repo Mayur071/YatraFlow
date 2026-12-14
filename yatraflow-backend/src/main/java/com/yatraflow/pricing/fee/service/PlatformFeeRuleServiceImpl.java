@@ -12,7 +12,7 @@ import com.yatraflow.pricing.fee.dto.PlatformFeeRuleResponse;
 import com.yatraflow.pricing.fee.entity.PlatformFeeRule;
 import com.yatraflow.pricing.fee.enums.FeeType;
 import com.yatraflow.pricing.fee.mapper.PlatformFeeRuleMapper;
-import com.yatraflow.pricing.fee.repositoy.PlatformFeeRuleRepository;
+import com.yatraflow.pricing.fee.repository.PlatformFeeRuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -30,7 +30,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
-import java.security.Key;
 import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.yatraflow.pricing.fee.repositoy;
+package com.yatraflow.pricing.fee.repository;
 
 import com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.pricing.enums.PricingScope;

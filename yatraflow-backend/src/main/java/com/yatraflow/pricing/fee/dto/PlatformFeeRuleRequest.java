@@ -4,6 +4,7 @@ import com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.pricing.enums.PricingScope;
 import com.yatraflow.pricing.fee.enums.FeeType;
 import jakarta.validation.constraints.*;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 
 @Getter
 @Setter
+@Builder
 public class PlatformFeeRuleRequest {
 
 
