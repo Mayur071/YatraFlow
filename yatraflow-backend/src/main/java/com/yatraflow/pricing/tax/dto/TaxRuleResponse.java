@@ -1,6 +1,6 @@
 package com.yatraflow.pricing.tax.dto;
 
-import com.yatraflow.pricing.enums.PricingModule;
+import  com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.pricing.enums.PricingScope;
 import com.yatraflow.pricing.tax.enums.TaxTreatment;
 
@@ -27,6 +27,8 @@ public record TaxRuleResponse(
         BigDecimal rate,
 
         TaxTreatment treatment,
+
+        Boolean appliesToFees,
 
         LocalDate effectiveFrom,
 

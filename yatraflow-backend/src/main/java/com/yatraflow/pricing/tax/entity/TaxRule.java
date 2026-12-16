@@ -128,4 +128,13 @@ public class TaxRule {
     protected void onUpdate() {
         this.updatedAt = Instant.now();
     }
+
+    @NotNull
+    @Builder.Default
+    @Column(
+            name = "applies_to_fees",
+            nullable = false,
+            columnDefinition = "boolean not null default false"
+    )
+    private Boolean appliesToFees = false;
 }

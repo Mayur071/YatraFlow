@@ -60,4 +60,7 @@ public class TaxRuleRequest {
     @NotNull(message = "Priority is required")
     @Min(value = 0, message = "Priority cannot be negative")
     private Integer priority = 0;
+
+    @NotNull(message = "Tax applicability on platform fees is required")
+    private Boolean appliesToFees = false;
 }
