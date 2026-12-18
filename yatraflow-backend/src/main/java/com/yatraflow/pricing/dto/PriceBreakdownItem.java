@@ -13,6 +13,10 @@ public record PriceBreakdownItem(
 
         String name,
 
+        BigDecimal calculationBase,
+
+        BigDecimal rate,
+
         BigDecimal amount,
 
         TaxTreatment taxTreatment,

@@ -1,13 +1,9 @@
 
 import { apiRequest, setCsrfToken } from "./apiClient.ts";
 
-
-// Base authentication API path
 const AUTH_API = "/api/v1/auth";
 
-// =========================================================
 // REQUEST TYPES
-// =========================================================
 
 export interface RegisterRequest {
     firstName: string;
@@ -18,8 +14,7 @@ export interface RegisterRequest {
     confirmPassword: string;
 }
 
-export interface  CurrentUserResponse {
-
+export interface CurrentUserResponse {
     userId: number | string;
     firstName: string;
     lastName: string;
@@ -41,9 +36,7 @@ export interface ResendVerificationOtpRequest {
     email: string;
 }
 
-// =========================================================
 // RESPONSE TYPES
-// =========================================================
 
 export interface RegisterResponse {
     email: string;
@@ -70,14 +63,11 @@ export interface CsrfTokenResponse {
     token: string;
 }
 
-// =========================================================
 // 1. REGISTER
-// =========================================================
 
 export function registerUser(
     payload: RegisterRequest
 ): Promise<RegisterResponse> {
-
     return apiRequest<RegisterResponse>(`${AUTH_API}/register`, {
         method: "POST",
         headers: {
@@ -87,14 +77,11 @@ export function registerUser(
     });
 }
 
-// =========================================================
 // 2. LOGIN
-// =========================================================
 
 export function loginUser(
     payload: LoginRequest
 ): Promise<LoginResponse> {
-
     return apiRequest<LoginResponse>(`${AUTH_API}/login`, {
         method: "POST",
         headers: {
@@ -104,12 +91,9 @@ export function loginUser(
     });
 }
 
-// =========================================================
 // 3. GET CSRF TOKEN
-// =========================================================
 
 export async function getCsrfToken(): Promise<CsrfTokenResponse> {
-
     const response = await apiRequest<CsrfTokenResponse>(
         `${AUTH_API}/csrf`
     );
@@ -119,23 +103,9 @@ export async function getCsrfToken(): Promise<CsrfTokenResponse> {
     return response;
 }
 
-// =========================================================
-// 4. REFRESH ACCESS TOKEN
-// =========================================================
-
-export function refreshAccessToken(): Promise<LoginResponse> {
-
-    return apiRequest<LoginResponse>(`${AUTH_API}/refresh-token`, {
-        method: "POST",
-    });
-}
-
-// =========================================================
-// 5. LOGOUT
-// =========================================================
+// 4. LOGOUT
 
 export async function logoutUser(): Promise<void> {
-
     await getCsrfToken();
 
     await apiRequest<void>(`${AUTH_API}/logout`, {
@@ -145,14 +115,11 @@ export async function logoutUser(): Promise<void> {
     setCsrfToken(null);
 }
 
-// =========================================================
-// 6. VERIFY EMAIL USING OTP
-// =========================================================
+// 5. VERIFY EMAIL USING OTP
 
 export async function verifyEmailOtp(
     payload: EmailOtpVerificationRequest
 ): Promise<AuthMessageResponse> {
-
     await getCsrfToken();
 
     return apiRequest<AuthMessageResponse>(
@@ -167,14 +134,11 @@ export async function verifyEmailOtp(
     );
 }
 
-// =========================================================
-// 7. RESEND EMAIL VERIFICATION OTP
-// =========================================================
+// 6. RESEND EMAIL VERIFICATION OTP
 
 export async function resendVerificationOtp(
     payload: ResendVerificationOtpRequest
 ): Promise<AuthMessageResponse> {
-
     await getCsrfToken();
 
     return apiRequest<AuthMessageResponse>(
@@ -189,12 +153,8 @@ export async function resendVerificationOtp(
     );
 }
 
-
-// =========================================================
-// 8. GET CURRENT AUTHENTICATED USER
-// =========================================================
+// 7. GET CURRENT AUTHENTICATED USER
 
 export function getCurrentUser(): Promise<CurrentUserResponse> {
-
     return apiRequest<CurrentUserResponse>("/api/v1/user/me");
 }

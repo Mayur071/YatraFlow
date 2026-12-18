@@ -1,3 +1,4 @@
+
 package com.yatraflow.pricing.dto;
 
 import com.yatraflow.pricing.enums.PricingModule;
@@ -23,29 +24,27 @@ public class PricingCalculationRequest {
     private Long referenceId;
 
     /*
-     * Required for hierarchical scopes such as ROOM_TYPE,
-     * where referenceId identifies the room type and
-     * parentReferenceId identifies its hotel.
+     * Required for hierarchical scopes such as ROOM_TYPE.
+     * Identifies the parent entity, e.g. Hotel ID.
      */
     @Positive(message = "Parent reference ID must be positive")
     private Long parentReferenceId;
 
     @NotNull(message = "Base amount is required")
     @PositiveOrZero(message = "Base amount cannot be negative")
+    @Digits(integer = 12, fraction = 2)
     private BigDecimal baseAmount;
 
     /*
-     * Discount must be calculated and validated by the
-     * backend module/discount service, never trusted from UI.
+     * Optional coupon code.
+     * Discount amount is always calculated and validated
+     * internally by the backend.
      */
-    @NotNull(message = "Discount amount is required")
-    @DecimalMin(value = "0.00", message = "Discount cannot be negative")
-    @Digits(integer = 12, fraction = 2)
-    private BigDecimal discountAmount;
+    @Size(max = 50, message = "Coupon code cannot exceed 50 characters")
+    private String couponCode;
 
     private LocalDate calculationDate;
 
     @NotNull(message = "Currency is required")
     private Currency currency;
-
 }
