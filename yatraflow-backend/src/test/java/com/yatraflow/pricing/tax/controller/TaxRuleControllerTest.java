@@ -74,11 +74,12 @@ class TaxRuleControllerTest {
                 "GST Standard",
                 "GST_STANDARD",
                 PricingScope.GLOBAL,
-                null,
-                null,
-                null,
+                null, // module
+                null, // parentReferenceId
+                null, // scopeReferenceId
                 new BigDecimal("18.00"),
                 TaxTreatment.EXCLUSIVE,
+                false, // appliesToFees
                 LocalDate.now(),
                 null,
                 true,

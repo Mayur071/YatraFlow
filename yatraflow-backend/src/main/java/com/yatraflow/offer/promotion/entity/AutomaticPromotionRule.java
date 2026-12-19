@@ -42,7 +42,13 @@ import java.time.LocalDate;
                         name = "idx_promotion_code",
                         columnList = "promotion_code"
                 )
+
+
         }
+
+        
+
+
 )
 @Getter
 @Setter
