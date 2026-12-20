@@ -66,4 +66,19 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> , JpaSpecifi
             @Param("status")HotelStatus status
             );
 
+
+
+    @EntityGraph(attributePaths = {
+            "location",
+            "images",
+            "amenities"
+    })
+    @Query("""
+        SELECT h
+        FROM Hotel h
+        WHERE h.id = :hotelId
+        """)
+    Optional<Hotel> findByIdForSearchIndex(
+            @Param("hotelId") Long hotelId
+    );
 }

@@ -16,9 +16,11 @@ import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceAlreadyExistsException;
 import com.yatraflow.exception.ResourceNotFoundException;
 
+import com.yatraflow.search.hotel.event.HotelIndexEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,6 +54,7 @@ public class HotelServiceImpl implements HotelService {
     private final HotelImageMapper hotelImageMapper;
     private final HotelRoomTypeMapper hotelRoomTypeMapper;
     private final HotelRoomTypeInventoryMapper inventoryMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     private final ImageStorageService imageStorageService;
     // =========================================================
@@ -72,6 +75,7 @@ public class HotelServiceImpl implements HotelService {
 
         try {
             Hotel savedHotel = hotelRepository.save(hotel);
+            publishHotelIndexEvent(savedHotel.getId());
             log.info("Hotel created successfully with id={}, code={}", savedHotel.getId(), savedHotel.getHotelCode());
             return hotelMapper.toResponse(savedHotel);
         } catch (DataIntegrityViolationException e) {
@@ -99,8 +103,13 @@ public class HotelServiceImpl implements HotelService {
             hotel.setSlug(generateUniqueSlug(request.getName()));
         }
 
+
         try {
-            return hotelMapper.toResponse(hotelRepository.save(hotel));
+
+            Hotel updatedHotel = hotelRepository.save(hotel);
+            publishHotelIndexEvent(updatedHotel.getId());
+            return hotelMapper.toResponse(updatedHotel);
+
         } catch (DataIntegrityViolationException e) {
             log.error("Data integrity failure updating hotel id={}", hotelId, e);
             throw new ResourceAlreadyExistsException("Hotel update violates uniqueness constraints.");
@@ -142,6 +151,7 @@ public class HotelServiceImpl implements HotelService {
         }
 
         hotelRepository.delete(hotel);
+        publishHotelDeleteEvent(hotelId);
         log.info("Hotel id={} deleted successfully", hotelId);
     }
 
@@ -155,6 +165,7 @@ public class HotelServiceImpl implements HotelService {
         log.info("Activating hotel id={}", hotelId);
         Hotel hotel = findHotel(hotelId);
         hotel.setActive(true);
+        publishHotelIndexEvent(hotelId);
         return hotelMapper.toResponse(hotel);
     }
 
@@ -164,6 +175,7 @@ public class HotelServiceImpl implements HotelService {
         log.info("Deactivating hotel id={}", hotelId);
         Hotel hotel = findHotel(hotelId);
         hotel.setActive(false);
+        publishHotelIndexEvent(hotelId);
         return hotelMapper.toResponse(hotel);
     }
 
@@ -173,6 +185,7 @@ public class HotelServiceImpl implements HotelService {
         log.info("Featuring hotel id={}", hotelId);
         Hotel hotel = findHotel(hotelId);
         hotel.setFeatured(true);
+        publishHotelIndexEvent(hotelId);
         return hotelMapper.toResponse(hotel);
     }
 
@@ -182,6 +195,7 @@ public class HotelServiceImpl implements HotelService {
         log.info("Unfeaturing hotel id={}", hotelId);
         Hotel hotel = findHotel(hotelId);
         hotel.setFeatured(false);
+        publishHotelIndexEvent(hotelId);
         return hotelMapper.toResponse(hotel);
     }
 
@@ -195,6 +209,7 @@ public class HotelServiceImpl implements HotelService {
 
         Hotel hotel = findHotel(hotelId);
         hotel.setStatus(request.getStatus());
+        publishHotelIndexEvent(hotelId);
         return hotelMapper.toResponse(hotel);
     }
 
@@ -234,6 +249,10 @@ public class HotelServiceImpl implements HotelService {
             imagesToSave.add(image);
         }
 
+
+
+        List<HotelImage> savedImages = hotelImageRepository.saveAll(imagesToSave);
+        publishHotelIndexEvent(hotelId);
         return hotelImageRepository.saveAll(imagesToSave).stream()
                 .map(hotelImageMapper::toResponse)
                 .toList();
@@ -259,6 +278,7 @@ public class HotelServiceImpl implements HotelService {
             image.setDisplayOrder(request.getDisplayOrder());
         }
 
+        publishHotelIndexEvent(hotelId);
         return hotelImageMapper.toResponse(image);
     }
 
@@ -286,6 +306,7 @@ public class HotelServiceImpl implements HotelService {
         setFeaturedImageInternal(hotelId, imageId);
         image.setFeatured(true);
 
+        publishHotelIndexEvent(hotelId);
         return hotelImageMapper.toResponse(image);
     }
 
@@ -320,7 +341,12 @@ public class HotelServiceImpl implements HotelService {
             image.setDisplayOrder(i);
         }
 
-        return hotelImageRepository.saveAll(existingImages).stream()
+        List<HotelImage> savedImages =
+                hotelImageRepository.saveAll(existingImages);
+
+        publishHotelIndexEvent(hotelId);
+
+        return savedImages.stream()
                 .sorted(Comparator.comparing(HotelImage::getDisplayOrder))
                 .map(hotelImageMapper::toResponse)
                 .toList();
@@ -333,6 +359,7 @@ public class HotelServiceImpl implements HotelService {
         findHotel(hotelId);
         HotelImage image = findHotelImage(hotelId, imageId);
         hotelImageRepository.delete(image);
+        publishHotelIndexEvent(hotelId);
     }
 
     // =========================================================
@@ -637,6 +664,8 @@ public class HotelServiceImpl implements HotelService {
             // Step 5: Persist and flush to detect database errors here
             HotelImage savedImage = hotelImageRepository.saveAndFlush(hotelImage);
 
+            publishHotelIndexEvent(hotelId);
+
             log.info(
                     "Hotel image saved successfully. Hotel id={}, Image id={}, Public ID={}",
                     hotelId,
@@ -861,5 +890,24 @@ public class HotelServiceImpl implements HotelService {
     // Atomic execution via repository update query
     private void setFeaturedImageInternal(Long hotelId, Long imageId) {
         hotelImageRepository.updateFeaturedImage(hotelId, imageId);
+    }
+
+
+    private void publishHotelIndexEvent(Long hotelId) {
+        eventPublisher.publishEvent(
+                new HotelIndexEvent(
+                        hotelId,
+                        HotelIndexEvent.Operation.INDEX
+                )
+        );
+    }
+
+    private void publishHotelDeleteEvent(Long hotelId) {
+        eventPublisher.publishEvent(
+                new HotelIndexEvent(
+                        hotelId,
+                        HotelIndexEvent.Operation.DELETE
+                )
+        );
     }
 }
