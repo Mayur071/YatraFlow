@@ -10,6 +10,7 @@ import com.yatraflow.admin.hotel.repository.specification.HotelSpecification;
 import com.yatraflow.admin.hotel.services.HotelService;
 import com.yatraflow.admin.location.entity.Location;
 import com.yatraflow.admin.location.repository.LocationRepository;
+import com.yatraflow.common.outbox.OutboxEventPublisher;
 import com.yatraflow.common.storage.ImageStorageService;
 import com.yatraflow.common.storage.StoredImage;
 import com.yatraflow.exception.BusinessException;
@@ -54,7 +55,8 @@ public class HotelServiceImpl implements HotelService {
     private final HotelImageMapper hotelImageMapper;
     private final HotelRoomTypeMapper hotelRoomTypeMapper;
     private final HotelRoomTypeInventoryMapper inventoryMapper;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OutboxEventPublisher outboxEventPublisher;
+
 
     private final ImageStorageService imageStorageService;
     // =========================================================
@@ -894,20 +896,10 @@ public class HotelServiceImpl implements HotelService {
 
 
     private void publishHotelIndexEvent(Long hotelId) {
-        eventPublisher.publishEvent(
-                new HotelIndexEvent(
-                        hotelId,
-                        HotelIndexEvent.Operation.INDEX
-                )
-        );
+        outboxEventPublisher.publishHotelIndexEvent(hotelId);
     }
 
     private void publishHotelDeleteEvent(Long hotelId) {
-        eventPublisher.publishEvent(
-                new HotelIndexEvent(
-                        hotelId,
-                        HotelIndexEvent.Operation.DELETE
-                )
-        );
+        outboxEventPublisher.publishHotelDeleteEvent(hotelId);
     }
 }

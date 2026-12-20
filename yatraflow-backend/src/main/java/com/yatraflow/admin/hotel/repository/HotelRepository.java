@@ -5,6 +5,7 @@ import com.yatraflow.admin.hotel.enums.HotelStatus;
 import com.yatraflow.admin.hotel.repository.projection.HotelAmenitySummary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -81,4 +82,15 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> , JpaSpecifi
     Optional<Hotel> findByIdForSearchIndex(
             @Param("hotelId") Long hotelId
     );
+
+
+    @Query("""
+        SELECT h.id
+        FROM Hotel h
+        ORDER BY h.id ASC
+        """)
+    Slice<Long> findHotelIdsForReindexing(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"location", "images"})
+    List<Hotel> findAllByIdIn(List<Long> ids);
 }

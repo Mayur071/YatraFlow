@@ -4,6 +4,7 @@ import com.yatraflow.admin.hotel.dto.request.*;
 import com.yatraflow.admin.hotel.dto.response.*;
 import com.yatraflow.admin.hotel.services.HotelService;
 
+import com.yatraflow.search.hotel.service.HotelBulkReindexService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @Tag(name = "Hotel Management", description = "Admin APIs for hotels, room types and inventory")
 @SecurityRequirement(name = "bearerAuth")
@@ -38,6 +40,8 @@ import java.util.List;
 public class HotelController {
 
     private final HotelService hotelService;
+
+    private final HotelBulkReindexService hotelBulkReindexService;
 
     // =========================================================
     // HOTEL CRUD
@@ -410,5 +414,31 @@ public class HotelController {
         );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+// =========================================================
+// ELASTICSEARCH INDEX MANAGEMENT
+// =========================================================
+
+
+
+    @Operation(
+            summary = "Reindex all hotels in Elasticsearch",
+            description = "Synchronizes all hotel records from PostgreSQL to Elasticsearch."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Hotel reindexing completed"),
+            @ApiResponse(responseCode = "403", description = "Admin access required")
+    })
+//    @PreAuthorize("hasRole('ADMIN'")
+    @PostMapping("/search/reindex")
+    public ResponseEntity<Map<String, Object>> reindexHotels() {
+
+        long indexedCount = hotelBulkReindexService.reindexAllHotels();
+
+        return ResponseEntity.ok(Map.of(
+                "message", "Hotel reindexing completed successfully.",
+                "indexedCount", indexedCount
+        ));
     }
 }
