@@ -1,5 +1,6 @@
 package com.yatraflow.admin.location.service;
 
+import com.yatraflow.admin.hotel.repository.HotelRepository;
 import com.yatraflow.admin.location.dto.request.CreateLocationRequest;
 import com.yatraflow.admin.location.dto.request.LocationIdentifierRequest;
 import com.yatraflow.admin.location.dto.request.UpdateLocationRequest;
@@ -12,6 +13,7 @@ import com.yatraflow.admin.location.mapper.LocationMapper;
 import com.yatraflow.admin.location.repository.LocationIdentifierRepository;
 import com.yatraflow.admin.location.repository.LocationRepository;
 import com.yatraflow.admin.location.repository.specification.LocationSpecification;
+import com.yatraflow.common.outbox.OutboxEventPublisher;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceAlreadyExistsException;
 import com.yatraflow.exception.ResourceNotFoundException;
@@ -36,6 +38,8 @@ public class LocationServiceImpl implements LocationService {
     private final LocationRepository locationRepository;
     private final LocationIdentifierRepository locationIdentifierRepository;
     private final LocationMapper locationMapper;
+    private final HotelRepository hotelRepository;
+    private final OutboxEventPublisher outboxEventPublisher;
 
     // =========================================================
     // CREATE LOCATION
@@ -116,6 +120,8 @@ public class LocationServiceImpl implements LocationService {
 
         Location updatedLocation = locationRepository.save(location);
 
+        publishHotelIndexEvents(locationId);
+
         return locationMapper.toResponse(updatedLocation);
     }
 
@@ -177,6 +183,8 @@ public class LocationServiceImpl implements LocationService {
 
         Location activatedLocation = locationRepository.save(location);
 
+        publishHotelIndexEvents(locationId);
+
         return locationMapper.toResponse(activatedLocation);
     }
 
@@ -208,6 +216,8 @@ public class LocationServiceImpl implements LocationService {
         location.setActive(false);
 
         Location deactivatedLocation = locationRepository.save(location);
+
+        publishHotelIndexEvents(locationId);
 
         return locationMapper.toResponse(deactivatedLocation);
     }
@@ -454,5 +464,13 @@ public class LocationServiceImpl implements LocationService {
     ) {
 
         return codeType.name() + ":" + normalizedCode;
+    }
+
+    private void publishHotelIndexEvents(Long locationId) {
+
+        List<Long> hotelIds =
+                hotelRepository.findHotelIdsByLocationId(locationId);
+
+        hotelIds.forEach(outboxEventPublisher::publishHotelIndexEvent);
     }
 }

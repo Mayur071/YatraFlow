@@ -26,6 +26,7 @@ public interface HotelSearchMapper {
     @Mapping(target = "locationId", source = "location.id")
     @Mapping(target = "locationName", source = "location.name")
     @Mapping(target = "locationDisplayName", source = "location.displayName")
+    @Mapping(target = "locationActive", source = "location.active")
     @Mapping(target = "state", source = "location.state")
     @Mapping(target = "country", source = "location.country")
     @Mapping(target = "countryCode", source = "location.countryCode")

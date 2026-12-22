@@ -12,6 +12,7 @@ import org.springframework.data.elasticsearch.annotations.Document;
 import org.springframework.data.elasticsearch.annotations.Field;
 import org.springframework.data.elasticsearch.annotations.FieldType;
 
+import java.time.Instant;
 import java.util.Set;
 
 @Data
@@ -49,6 +50,9 @@ public class HotelSearchDocument {
     @Field(type = FieldType.Text)
     private String locationDisplayName;
 
+    @Field(type = FieldType.Boolean)
+    private Boolean locationActive;
+
     @Field(type = FieldType.Keyword)
     private String state;
 
@@ -75,6 +79,9 @@ public class HotelSearchDocument {
 
     @Field(type = FieldType.Double)
     private Double longitude;
+
+    @Field(type = FieldType.Date)
+    private Instant createdAt;
 
     // Hotel facilities
     @Field(type = FieldType.Keyword)

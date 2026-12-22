@@ -12,13 +12,14 @@ import com.yatraflow.admin.hotel.repository.HotelRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomInventoryRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomTypeRepository;
 import com.yatraflow.admin.hotel.repository.projection.HotelAmenitySummary;
-import com.yatraflow.admin.hotel.repository.projection.HotelImageSummary;
 import com.yatraflow.customer.hotel.dto.request.CustomerHotelSearchRequest;
 import com.yatraflow.customer.hotel.dto.request.CustomerRoomAvailabilityRequest;
 import com.yatraflow.customer.hotel.dto.response.*;
-import com.yatraflow.customer.hotel.specification.CustomerHotelSpecification;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceNotFoundException;
+import com.yatraflow.search.hotel.document.HotelSearchDocument;
+import com.yatraflow.search.hotel.dto.HotelSearchCriteria;
+import com.yatraflow.search.hotel.service.HotelSearchService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -44,6 +45,7 @@ public class CustomerHotelServiceImpl implements CustomerHotelService {
     private final HotelImageRepository hotelImageRepository;
     private final HotelRoomTypeRepository hotelRoomTypeRepository;
     private final HotelRoomInventoryRepository hotelRoomInventoryRepository;
+    private final HotelSearchService hotelSearchService;
 
     // =========================================================
     // HOTEL SEARCH / LISTING
@@ -55,88 +57,51 @@ public class CustomerHotelServiceImpl implements CustomerHotelService {
             Pageable pageable
     ) {
 
-        log.info("Customer hotel search initiated. Page: {}, Size: {}",
-                pageable.getPageNumber(), pageable.getPageSize());
-
-        Page<Hotel> hotelPage = hotelRepository.findAll(
-                CustomerHotelSpecification.filterHotels(request),
-                pageable
-        );
-
-        if (hotelPage.isEmpty()) {
-            log.info("Customer hotel search completed. No hotels found.");
-
-            return new PageImpl<>(
-                    List.of(),
-                    pageable,
-                    hotelPage.getTotalElements()
-            );
-        }
-
-        List<Hotel> hotels = hotelPage.getContent();
-
-        List<Long> hotelIds = hotels.stream()
-                .map(Hotel::getId)
-                .toList();
-
-        // Batch fetch featured images. Avoid N+1 queries.
-        List<HotelImageSummary> images =
-                hotelImageRepository.findImageSummariesByHotelIds(hotelIds);
-
-        Map<Long, String> featuredImageMap = images.stream()
-                .collect(Collectors.groupingBy(
-                        HotelImageSummary::getHotelId,
-                        Collectors.collectingAndThen(
-                                Collectors.minBy(
-                                        Comparator
-                                                .comparing(
-                                                        (HotelImageSummary image) ->
-                                                                !Boolean.TRUE.equals(image.getFeatured())
-                                                )
-                                                .thenComparing(
-                                                        HotelImageSummary::getDisplayOrder,
-                                                        Comparator.nullsLast(Comparator.naturalOrder())
-                                                )
-                                ),
-                                optional -> optional
-                                        .map(HotelImageSummary::getImageUrl)
-                                        .orElse(null)
-                        )
-                ));
-
-        // Batch fetch amenities. Avoid lazy collection access.
-        List<HotelAmenitySummary> amenities =
-                hotelRepository.findAmenitiesByHotelIds(hotelIds);
-
-        Map<Long, Set<HotelAmenity>> amenityMap =
-                amenities.stream()
-                        .collect(Collectors.groupingBy(
-                                HotelAmenitySummary::getHotelId,
-                                Collectors.mapping(
-                                        HotelAmenitySummary::getAmenity,
-                                        Collectors.toSet()
-                                )
-                        ));
-
-        List<CustomerHotelListResponse> responses = hotels.stream()
-                .map(hotel -> mapToListResponse(
-                        hotel,
-                        featuredImageMap.get(hotel.getId()),
-                        amenityMap.getOrDefault(hotel.getId(), Set.of())
-                ))
-                .toList();
-
         log.info(
-                "Customer hotel search completed. Results: {}, Total matching hotels: {}",
-                responses.size(),
-                hotelPage.getTotalElements()
+                "Customer hotel search initiated using Elasticsearch. Page: {}, Size: {}",
+                pageable.getPageNumber(),
+                pageable.getPageSize()
         );
 
-        return new PageImpl<>(
-                responses,
-                hotelPage.getPageable(),
-                hotelPage.getTotalElements()
-        );
+        HotelSearchCriteria criteria = HotelSearchCriteria.builder()
+                .destination(request.getDestination())
+                .locationId(request.getLocationId())
+                .category(request.getCategory())
+                .minStarRating(request.getMinStarRating())
+                .maxStarRating(request.getMaxStarRating())
+                .amenities(request.getAmenities())
+                .build();
+
+        Page<HotelSearchDocument> searchPage = hotelSearchService.searchHotels(criteria, pageable);
+
+        Page<CustomerHotelListResponse> responsePage =
+                searchPage.map(document ->
+                        new CustomerHotelListResponse(
+                                Long.valueOf(document.getId()),
+                                document.getSlug(),
+                                document.getName(),
+                                document.getCategory(),
+                                document.getStarRating(),
+                                document.getLocationDisplayName() != null
+                                        ? document.getLocationDisplayName()
+                                        : document.getLocationName(),
+                                document.getState(),
+                                document.getCountry(),
+                                document.getAddress(),
+                                document.getFeaturedImageUrl(),
+                                document.getAmenities() != null
+                                        ? document.getAmenities()
+                                        : Set.of(),
+                                document.getFeatured()
+                        )
+                );
+
+
+        log.info("Customer hotel search completed. Results: {}, Total: {}" ,
+                responsePage.getNumberOfElements(),
+                responsePage.getTotalElements());
+
+        return responsePage;
     }
 
     // =========================================================

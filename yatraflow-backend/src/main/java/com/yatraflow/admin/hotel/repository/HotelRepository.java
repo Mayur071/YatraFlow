@@ -93,4 +93,13 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> , JpaSpecifi
 
     @EntityGraph(attributePaths = {"location", "images"})
     List<Hotel> findAllByIdIn(List<Long> ids);
+
+    @Query("""
+    SELECT h.id
+    FROM Hotel h
+    WHERE h.location.id = :locationId
+    """)
+    List<Long> findHotelIdsByLocationId(
+            @Param("locationId") Long locationId
+    );
 }
