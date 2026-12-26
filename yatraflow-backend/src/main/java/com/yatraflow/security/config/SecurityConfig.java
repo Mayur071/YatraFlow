@@ -89,6 +89,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole("ADMIN")
 
+                        // Customer hotel booking endpoints
+                        .requestMatchers(
+                                "/api/v1/customer/hotels/*/room-types/*/bookings",
+                                "/api/v1/customer/hotels/bookings/**"
+                        ).authenticated()
+
                         // User + Admin
                         .requestMatchers("/api/v1/user/**")
                         .hasAnyRole("USER", "ADMIN")

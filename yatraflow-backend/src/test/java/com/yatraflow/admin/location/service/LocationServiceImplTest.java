@@ -1,5 +1,6 @@
 package com.yatraflow.admin.location.service;
 
+import com.yatraflow.admin.hotel.repository.HotelRepository;
 import com.yatraflow.admin.location.dto.request.CreateLocationRequest;
 import com.yatraflow.admin.location.dto.request.LocationIdentifierRequest;
 import com.yatraflow.admin.location.dto.request.UpdateLocationRequest;
@@ -11,6 +12,7 @@ import com.yatraflow.admin.location.enums.LocationType;
 import com.yatraflow.admin.location.mapper.LocationMapper;
 import com.yatraflow.admin.location.repository.LocationIdentifierRepository;
 import com.yatraflow.admin.location.repository.LocationRepository;
+import com.yatraflow.common.outbox.OutboxEventPublisher;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceAlreadyExistsException;
 import com.yatraflow.exception.ResourceNotFoundException;
@@ -42,6 +44,12 @@ public class LocationServiceImplTest {
 
     @Mock
     private LocationMapper locationMapper;
+
+    @Mock
+    private HotelRepository hotelRepository;
+
+    @Mock
+    private OutboxEventPublisher outboxEventPublisher;
 
     @InjectMocks
     private LocationServiceImpl locationService;

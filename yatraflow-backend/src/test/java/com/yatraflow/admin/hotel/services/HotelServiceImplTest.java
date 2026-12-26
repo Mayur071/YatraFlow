@@ -20,6 +20,8 @@ import com.yatraflow.admin.hotel.repository.HotelRoomTypeRepository;
 import com.yatraflow.admin.hotel.services.impl.HotelServiceImpl;
 import com.yatraflow.admin.location.entity.Location;
 import com.yatraflow.admin.location.repository.LocationRepository;
+import com.yatraflow.common.outbox.OutboxEventPublisher;
+import com.yatraflow.common.storage.ImageStorageService;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceAlreadyExistsException;
 import com.yatraflow.exception.ResourceNotFoundException;
@@ -57,6 +59,12 @@ public class HotelServiceImplTest {
 
     @Mock
     private HotelMapper hotelMapper;
+
+    @Mock
+    private OutboxEventPublisher outboxEventPublisher;
+
+    @Mock
+    private ImageStorageService imageStorageService;
 
     @Mock
     private HotelImageMapper hotelImageMapper;

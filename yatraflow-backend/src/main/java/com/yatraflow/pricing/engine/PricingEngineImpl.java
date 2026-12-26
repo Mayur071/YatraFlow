@@ -2,6 +2,9 @@
 package com.yatraflow.pricing.engine;
 
 import com.yatraflow.exception.BusinessException;
+import com.yatraflow.offer.coupon.entity.Coupon;
+import com.yatraflow.offer.coupon.enums.CouponStatus;
+import com.yatraflow.offer.coupon.repository.CouponRepository;
 import com.yatraflow.offer.promotion.dto.AutomaticPromotionRuleResponse;
 import com.yatraflow.offer.promotion.enums.PromotionDiscountType;
 import com.yatraflow.offer.promotion.enums.PromotionStackingPolicy;
@@ -10,6 +13,7 @@ import com.yatraflow.pricing.dto.PriceBreakdownItem;
 import com.yatraflow.pricing.dto.PricingCalculationRequest;
 import com.yatraflow.pricing.dto.PricingCalculationResult;
 import com.yatraflow.pricing.enums.PricingComponentType;
+import com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.pricing.enums.PricingScope;
 import com.yatraflow.pricing.fee.dto.PlatformFeeRuleResponse;
 import com.yatraflow.pricing.fee.enums.FeeType;
@@ -42,6 +46,8 @@ public class PricingEngineImpl implements PricingEngine {
     private final PlatformFeeRuleService platformFeeRuleService;
     private final TaxRuleService taxRuleService;
     private final AutomaticPromotionRuleService promotionRuleService;
+    private final CouponRepository couponRepository;
+
 
     @Override
     public PricingCalculationResult calculate(
@@ -74,23 +80,66 @@ public class PricingEngineImpl implements PricingEngine {
                 false
         ));
 
-        // 1. Automatic promotions
+        // 1. Load coupon, if customer supplied a code.
+        Coupon coupon = null;
+
+        if (request.getCouponCode() != null
+                && !request.getCouponCode().isBlank()) {
+
+            coupon = findEligibleCoupon(request, calculationDate);
+        }
+
+        // 2. Automatic promotions.
         List<AutomaticPromotionRuleResponse> promotions =
                 promotionRuleService.getActivePromotions(calculationDate);
 
-        BigDecimal discountAmount = calculateDiscount(
-                request,
-                promotions,
-                baseAmount,
-                calculationDate,
-                scale,
-                breakdown
+        BigDecimal automaticDiscount = ZERO;
+
+        boolean exclusiveCoupon = coupon != null
+                && coupon.getStackingPolicy()
+                == PromotionStackingPolicy.EXCLUSIVE;
+
+        if (!exclusiveCoupon) {
+
+            automaticDiscount = calculateDiscount(
+                    request,
+                    promotions,
+                    baseAmount,
+                    calculationDate,
+                    scale,
+                    breakdown
+            );
+        }
+
+        BigDecimal remainingAmount = money(
+                baseAmount.subtract(automaticDiscount),
+                scale
         );
 
-        BigDecimal discountedAmount =
-                money(baseAmount.subtract(discountAmount), scale);
+        // 3. Coupon discount.
+        BigDecimal couponDiscount = ZERO;
 
-        // 2. Platform fees
+        if (coupon != null) {
+
+            couponDiscount = calculateCouponDiscount(
+                    coupon,
+                    remainingAmount,
+                    scale,
+                    breakdown
+            );
+        }
+
+        BigDecimal discountAmount = money(
+                automaticDiscount.add(couponDiscount),
+                scale
+        );
+
+        BigDecimal discountedAmount = money(
+                baseAmount.subtract(discountAmount),
+                scale
+        );
+
+        // 4. Platform fees.
         List<PlatformFeeRuleResponse> feeRules =
                 platformFeeRuleService.getActiveFeeRules(calculationDate);
 
@@ -102,7 +151,7 @@ public class PricingEngineImpl implements PricingEngine {
                 breakdown
         );
 
-        // 3. Taxes
+        // 5. Taxes.
         List<TaxRuleResponse> taxRules =
                 taxRuleService.getActiveTaxRules(calculationDate);
 
@@ -136,6 +185,7 @@ public class PricingEngineImpl implements PricingEngine {
                 List.copyOf(breakdown)
         );
     }
+
 
     private BigDecimal calculateDiscount(
             PricingCalculationRequest request,
@@ -424,6 +474,7 @@ public class PricingEngineImpl implements PricingEngine {
         );
     }
 
+
     private boolean isApplicable(
             PricingScope scope,
             com.yatraflow.pricing.enums.PricingModule module,
@@ -432,18 +483,54 @@ public class PricingEngineImpl implements PricingEngine {
             PricingCalculationRequest request
     ) {
 
+        if (scope == null) {
+            return false;
+        }
+
+        // Global rules apply to every pricing calculation.
         if (scope == PricingScope.GLOBAL) {
             return true;
         }
 
+        // Module-level rules apply to the matching module.
         if (scope == PricingScope.MODULE) {
             return module == request.getModule();
         }
 
+        // All entity-specific scopes must belong to the request module.
         if (module != request.getModule()) {
             return false;
         }
 
+        // Hotel-level rule:
+        // Rule scopeReferenceId = hotel ID.
+        // Request parentReferenceId = hotel ID.
+        if (scope == PricingScope.HOTEL) {
+            return request.getModule()
+                    == com.yatraflow.pricing.enums.PricingModule.HOTEL
+                    && scopeReferenceId != null
+                    && scopeReferenceId.equals(
+                    request.getParentReferenceId()
+            );
+        }
+
+        // Room-type rule:
+        // Both hotel ID and room-type ID must match.
+        if (scope == PricingScope.ROOM_TYPE) {
+            return request.getModule()
+                    == com.yatraflow.pricing.enums.PricingModule.HOTEL
+                    && parentReferenceId != null
+                    && scopeReferenceId != null
+                    && parentReferenceId.equals(
+                    request.getParentReferenceId()
+            )
+                    && scopeReferenceId.equals(
+                    request.getReferenceId()
+            );
+        }
+
+        // Preserve existing matching behavior for other
+        // module-specific scopes such as flight and train.
         if (scopeReferenceId == null
                 || !scopeReferenceId.equals(request.getReferenceId())) {
             return false;
@@ -454,6 +541,7 @@ public class PricingEngineImpl implements PricingEngine {
                 request.getParentReferenceId()
         );
     }
+
 
     private void validateRequest(PricingCalculationRequest request) {
 
@@ -482,12 +570,6 @@ public class PricingEngineImpl implements PricingEngine {
             );
         }
 
-        if (request.getCouponCode() != null
-                && !request.getCouponCode().isBlank()) {
-            throw new BusinessException(
-                    "Coupon processing is not available yet."
-            );
-        }
     }
 
     private BigDecimal money(BigDecimal amount, int scale) {
@@ -500,4 +582,100 @@ public class PricingEngineImpl implements PricingEngine {
             BigDecimal exclusiveTaxAmount
     ) {
     }
+
+
+    private Coupon findEligibleCoupon(
+            PricingCalculationRequest request,
+            LocalDate calculationDate
+    ) {
+
+        String code = request.getCouponCode().trim();
+
+        return couponRepository.findEligibleCoupon(
+                        code,
+                        CouponStatus.ACTIVE,
+                        calculationDate,
+                        PricingScope.GLOBAL,
+                        PricingScope.MODULE,
+                        PricingScope.HOTEL,
+                        PricingScope.ROOM_TYPE,
+                        request.getModule(),
+                        PricingModule.HOTEL,
+                        request.getParentReferenceId(),
+                        request.getReferenceId()
+                )
+                .orElseThrow(() ->
+                        new BusinessException(
+                                "Coupon is not available for this booking."
+                        )
+                );
+    }
+
+
+    private BigDecimal calculateCouponDiscount(
+            Coupon coupon,
+            BigDecimal remainingAmount,
+            int scale,
+            List<PriceBreakdownItem> breakdown
+    ) {
+
+        if (remainingAmount.compareTo(coupon.getMinimumBookingAmount()) < 0) {
+
+            throw new BusinessException(
+                    "Minimum booking amount not met for coupon: "
+                            + coupon.getCode()
+            );
+        }
+
+        if (remainingAmount.compareTo(ZERO) <= 0) {
+            return ZERO;
+        }
+
+        BigDecimal discount;
+
+        if (coupon.getDiscountType() == PromotionDiscountType.FIXED) {
+
+            discount = coupon.getDiscountValue();
+
+        } else {
+
+            discount = remainingAmount
+                    .multiply(coupon.getDiscountValue())
+                    .divide(
+                            ONE_HUNDRED,
+                            scale + 4,
+                            RoundingMode.HALF_UP
+                    );
+        }
+
+        if (coupon.getMaximumDiscountAmount() != null) {
+
+            discount = discount.min(
+                    coupon.getMaximumDiscountAmount()
+            );
+        }
+
+        discount = money(
+                discount.min(remainingAmount),
+                scale
+        );
+
+        if (discount.compareTo(ZERO) <= 0) {
+            return ZERO;
+        }
+
+        breakdown.add(new PriceBreakdownItem(
+                PricingComponentType.DISCOUNT,
+                coupon.getCode(),
+                coupon.getName(),
+                remainingAmount,
+                coupon.getDiscountValue(),
+                discount,
+                null,
+                false
+        ));
+
+        return discount;
+    }
+
 }

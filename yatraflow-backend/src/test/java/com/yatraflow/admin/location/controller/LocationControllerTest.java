@@ -111,11 +111,11 @@ class LocationControllerTest {
         when(locationService.createLocation(any(CreateLocationRequest.class)))
                 .thenReturn(response);
 
-        mockMvc.perform(post("/api/admin/locations")
+        mockMvc.perform(post("/api/v1/admin/locations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(createValidRequest())))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "/api/admin/locations/1"))
+                .andExpect(header().string("Location", "/api/v1/admin/locations/1"))
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Ahmedabad"))
                 .andExpect(jsonPath("$.type").value("CITY"));
@@ -132,7 +132,7 @@ class LocationControllerTest {
         CreateLocationRequest request = createValidRequest();
         request.setName("");
 
-        mockMvc.perform(post("/api/admin/locations")
+        mockMvc.perform(post("/api/v1/admin/locations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
@@ -153,7 +153,7 @@ class LocationControllerTest {
                 any(UpdateLocationRequest.class)))
                 .thenReturn(response);
 
-        mockMvc.perform(put("/api/admin/locations/1")
+        mockMvc.perform(put("/api/v1/admin/locations/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 createValidUpdateRequest())))
@@ -174,7 +174,7 @@ class LocationControllerTest {
         request.setName("");
         request.setIdentifiers(null);
 
-        mockMvc.perform(put("/api/admin/locations/1")
+        mockMvc.perform(put("/api/v1/admin/locations/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
@@ -193,7 +193,7 @@ class LocationControllerTest {
         when(locationService.getLocationById(1L))
                 .thenReturn(response);
 
-        mockMvc.perform(get("/api/admin/locations/1"))
+        mockMvc.perform(get("/api/v1/admin/locations/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Ahmedabad"))
@@ -211,7 +211,7 @@ class LocationControllerTest {
         when(locationService.getLocationById(999L))
                 .thenThrow(new ResourceNotFoundException("Location not found"));
 
-        mockMvc.perform(get("/api/admin/locations/999"))
+        mockMvc.perform(get("/api/v1/admin/locations/999"))
                 .andExpect(status().isNotFound());
 
         verify(locationService, times(1))
@@ -240,7 +240,7 @@ class LocationControllerTest {
                 any(Pageable.class)))
                 .thenReturn(page);
 
-        mockMvc.perform(get("/api/admin/locations")
+        mockMvc.perform(get("/api/v1/admin/locations")
                         .param("page", "0")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -278,7 +278,7 @@ class LocationControllerTest {
                 any(Pageable.class)))
                 .thenReturn(page);
 
-        mockMvc.perform(get("/api/admin/locations")
+        mockMvc.perform(get("/api/v1/admin/locations")
                         .param("search", "Ahmedabad")
                         .param("type", "CITY")
                         .param("country", "India")
@@ -308,7 +308,7 @@ class LocationControllerTest {
         when(locationService.activateLocation(1L))
                 .thenReturn(response);
 
-        mockMvc.perform(patch("/api/admin/locations/1/activate"))
+        mockMvc.perform(patch("/api/v1/admin/locations/1/activate"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.active").value(true));
@@ -325,7 +325,7 @@ class LocationControllerTest {
         when(locationService.activateLocation(999L))
                 .thenThrow(new ResourceNotFoundException("Location not found"));
 
-        mockMvc.perform(patch("/api/admin/locations/999/activate"))
+        mockMvc.perform(patch("/api/v1/admin/locations/999/activate"))
                 .andExpect(status().isNotFound());
 
         verify(locationService, times(1))
@@ -359,7 +359,7 @@ class LocationControllerTest {
         when(locationService.deactivateLocation(1L))
                 .thenReturn(response);
 
-        mockMvc.perform(patch("/api/admin/locations/1/deactivate"))
+        mockMvc.perform(patch("/api/v1/admin/locations/1/deactivate"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.active").value(false));
@@ -378,7 +378,7 @@ class LocationControllerTest {
                         "Location cannot be deactivated"
                 ));
 
-        mockMvc.perform(patch("/api/admin/locations/1/deactivate"))
+        mockMvc.perform(patch("/api/v1/admin/locations/1/deactivate"))
                 .andExpect(status().isBadRequest());
 
         verify(locationService, times(1))

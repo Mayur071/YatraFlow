@@ -1,7 +1,11 @@
 package com.yatraflow.admin.hotel.repository;
 
 import com.yatraflow.admin.hotel.entity.HotelRoomInventory;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -41,4 +45,26 @@ public interface HotelRoomInventoryRepository extends JpaRepository<HotelRoomInv
     long countByRoomTypeId(Long roomTypeId);
 
     boolean existsByRoomTypeId(Long roomTypeId);
+
+
+    /**
+     * Locks all inventory rows for the requested stay.
+     *
+     * Check-in is inclusive and check-out is exclusive.
+     * Rows are always locked in ascending date order.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT inventory
+        FROM HotelRoomInventory inventory
+        WHERE inventory.roomType.id = :roomTypeId
+          AND inventory.inventoryDate >= :checkInDate
+          AND inventory.inventoryDate < :checkOutDate
+        ORDER BY inventory.inventoryDate ASC
+        """)
+    List<HotelRoomInventory> findInventoryForBookingWithLock(
+            @Param("roomTypeId") Long roomTypeId,
+            @Param("checkInDate") LocalDate checkInDate,
+            @Param("checkOutDate") LocalDate checkOutDate
+    );
 }

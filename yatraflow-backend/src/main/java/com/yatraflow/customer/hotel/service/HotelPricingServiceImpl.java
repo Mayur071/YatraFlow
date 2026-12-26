@@ -8,11 +8,17 @@ import com.yatraflow.admin.hotel.enums.HotelStatus;
 import com.yatraflow.admin.hotel.repository.HotelRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomInventoryRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomTypeRepository;
+
 import com.yatraflow.customer.hotel.dto.request.HotelPriceCalculationRequest;
 import com.yatraflow.customer.hotel.dto.response.HotelPriceCalculationResponse;
-import com.yatraflow.customer.hotel.service.HotelPricingService;
+
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceNotFoundException;
+
+import com.yatraflow.pricing.dto.PricingCalculationRequest;
+import com.yatraflow.pricing.dto.PricingCalculationResult;
+import com.yatraflow.pricing.engine.PricingEngine;
+import com.yatraflow.pricing.enums.PricingModule;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +31,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +49,7 @@ public class HotelPricingServiceImpl implements HotelPricingService {
     private final HotelRepository hotelRepository;
     private final HotelRoomTypeRepository roomTypeRepository;
     private final HotelRoomInventoryRepository inventoryRepository;
+    private final PricingEngine pricingEngine;
 
     @Override
     public HotelPriceCalculationResponse calculatePrice(
@@ -105,11 +113,11 @@ public class HotelPricingServiceImpl implements HotelPricingService {
 
         if (hotelId == null || hotelId <= 0
                 || roomTypeId == null || roomTypeId <= 0) {
+
             throw new BusinessException(
                     "Valid hotel ID and room type ID are required."
             );
         }
-
 
         if (request == null) {
             throw new BusinessException(
@@ -443,7 +451,7 @@ public class HotelPricingServiceImpl implements HotelPricingService {
     }
 
     // =========================================================
-    // PRICE CALCULATION
+    // PRICE CALCULATION + CENTRAL PRICING ENGINE
     // =========================================================
 
     private HotelPriceCalculationResponse buildPriceResponse(
@@ -479,10 +487,9 @@ public class HotelPricingServiceImpl implements HotelPricingService {
         BigDecimal totalBasePrice = BigDecimal.ZERO;
         BigDecimal totalExtraAdultCharges = BigDecimal.ZERO;
         BigDecimal totalExtraChildCharges = BigDecimal.ZERO;
-        BigDecimal totalAmount = BigDecimal.ZERO;
 
         List<HotelPriceCalculationResponse.NightlyPriceBreakdown>
-                breakdown = new ArrayList<>();
+                nightlyBreakdown = new ArrayList<>();
 
         LocalDate currentDate = request.getCheckInDate();
 
@@ -501,13 +508,14 @@ public class HotelPricingServiceImpl implements HotelPricingService {
                     .setScale(MONEY_SCALE, ROUNDING_MODE);
 
             totalBasePrice = totalBasePrice.add(basePrice);
+
             totalExtraAdultCharges =
                     totalExtraAdultCharges.add(extraAdultChargePerNight);
+
             totalExtraChildCharges =
                     totalExtraChildCharges.add(extraChildChargePerNight);
-            totalAmount = totalAmount.add(nightlyTotal);
 
-            breakdown.add(
+            nightlyBreakdown.add(
                     new HotelPriceCalculationResponse.NightlyPriceBreakdown(
                             currentDate,
                             basePrice,
@@ -520,21 +528,68 @@ public class HotelPricingServiceImpl implements HotelPricingService {
             currentDate = currentDate.plusDays(1);
         }
 
-        return new HotelPriceCalculationResponse(
+        // Gross amount before promotions, fees and taxes.
+        BigDecimal grossAmount = totalBasePrice
+                .add(totalExtraAdultCharges)
+                .add(totalExtraChildCharges)
+                .setScale(MONEY_SCALE, ROUNDING_MODE);
+
+        // Prepare central pricing request.
+        PricingCalculationRequest pricingRequest =
+                PricingCalculationRequest.builder()
+                        .module(PricingModule.HOTEL)
+                        .referenceId(roomType.getId())
+                        .parentReferenceId(hotel.getId())
+                        .baseAmount(grossAmount)
+                        .couponCode(request.getCouponCode())
+                        .currency(Currency.getInstance("INR"))
+                        .calculationDate(LocalDate.now())
+                        .build();
+
+        // Apply global, hotel and room-type pricing rules.
+        PricingCalculationResult pricingResult =
+                pricingEngine.calculate(pricingRequest);
+
+        log.info(
+                "Hotel price calculated: hotelId={}, roomTypeId={}, grossAmount={}, payableAmount={}",
                 hotel.getId(),
                 roomType.getId(),
+                grossAmount,
+                pricingResult.payableAmount()
+        );
+
+        return new HotelPriceCalculationResponse(
+
+                hotel.getId(),
+                roomType.getId(),
+
                 request.getCheckInDate(),
                 request.getCheckOutDate(),
+
                 Math.toIntExact(nights),
                 request.getAdults(),
                 request.getChildren(),
+                rooms,
+
                 totalBasePrice.setScale(MONEY_SCALE, ROUNDING_MODE),
                 totalExtraAdultCharges.setScale(MONEY_SCALE, ROUNDING_MODE),
                 totalExtraChildCharges.setScale(MONEY_SCALE, ROUNDING_MODE),
-                totalAmount.setScale(MONEY_SCALE, ROUNDING_MODE),
-                breakdown
+
+                grossAmount,
+                pricingResult.discountAmount(),
+                pricingResult.taxableAmount(),
+                pricingResult.taxAmount(),
+                pricingResult.feeAmount(),
+                pricingResult.payableAmount(),
+
+                List.copyOf(nightlyBreakdown),
+                pricingResult.breakdown()
         );
     }
+
+    // =========================================================
+    // EXTRA GUEST CHARGES
+    // =========================================================
 
     private BigDecimal calculateExtraAdultCharge(
             HotelRoomType roomType,

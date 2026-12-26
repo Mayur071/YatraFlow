@@ -9,10 +9,17 @@ import com.yatraflow.admin.hotel.enums.RoomTypeCategory;
 import com.yatraflow.admin.hotel.repository.HotelRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomInventoryRepository;
 import com.yatraflow.admin.hotel.repository.HotelRoomTypeRepository;
+
 import com.yatraflow.customer.hotel.dto.request.HotelPriceCalculationRequest;
 import com.yatraflow.customer.hotel.dto.response.HotelPriceCalculationResponse;
+
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceNotFoundException;
+
+import com.yatraflow.pricing.dto.PricingCalculationRequest;
+import com.yatraflow.pricing.dto.PricingCalculationResult;
+import com.yatraflow.pricing.engine.PricingEngine;
+import com.yatraflow.pricing.enums.PricingModule;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,10 +31,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -42,6 +51,9 @@ class HotelPricingServiceImplTest {
 
     @Mock
     private HotelRoomInventoryRepository inventoryRepository;
+
+    @Mock
+    private PricingEngine pricingEngine;
 
     @InjectMocks
     private HotelPricingServiceImpl pricingService;
@@ -86,6 +98,37 @@ class HotelPricingServiceImplTest {
     }
 
     // =========================================================
+    // PRICING ENGINE MOCK
+    // =========================================================
+
+    private void mockPricingEngine() {
+
+        when(pricingEngine.calculate(
+                any(PricingCalculationRequest.class)
+        )).thenAnswer(invocation -> {
+
+            PricingCalculationRequest request =
+                    invocation.getArgument(0);
+
+            BigDecimal amount = request.getBaseAmount();
+
+            return new PricingCalculationResult(
+                    request.getModule(),
+                    request.getReferenceId(),
+                    request.getCurrency(),
+                    request.getCalculationDate(),
+                    amount,
+                    BigDecimal.ZERO,
+                    amount,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    amount,
+                    List.of()
+            );
+        });
+    }
+
+    // =========================================================
     // SUCCESS SCENARIOS
     // =========================================================
 
@@ -100,6 +143,8 @@ class HotelPricingServiceImplTest {
                 createInventory(checkIn, 10, 0, 0, 0, "3000.00"),
                 createInventory(checkIn.plusDays(1), 10, 0, 0, 0, "3200.00")
         ));
+
+        mockPricingEngine();
 
         HotelPriceCalculationResponse response =
                 pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
@@ -117,6 +162,8 @@ class HotelPricingServiceImplTest {
         assertEquals(new BigDecimal("6200.00"), response.roomBasePrice());
         assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
         assertEquals(new BigDecimal("1000.00"), response.extraChildCharges());
+
+        assertEquals(new BigDecimal("7200.00"), response.grossAmount());
         assertEquals(new BigDecimal("7200.00"), response.totalAmount());
 
         assertEquals(2, response.nightlyBreakdown().size());
@@ -131,9 +178,12 @@ class HotelPricingServiceImplTest {
                 response.nightlyBreakdown().get(1).totalPrice()
         );
 
-        verify(inventoryRepository).findByRoomTypeIdAndInventoryDateBetweenOrderByInventoryDateAsc(
-                ROOM_TYPE_ID, checkIn, checkOut.minusDays(1)
-        );
+        verify(inventoryRepository)
+                .findByRoomTypeIdAndInventoryDateBetweenOrderByInventoryDateAsc(
+                        ROOM_TYPE_ID, checkIn, checkOut.minusDays(1)
+                );
+
+        verify(pricingEngine).calculate(any(PricingCalculationRequest.class));
     }
 
     @Test
@@ -148,11 +198,16 @@ class HotelPricingServiceImplTest {
                 createInventory(checkIn.plusDays(1), 10, 0, 0, 0, "3000.00")
         ));
 
+        mockPricingEngine();
+
         HotelPriceCalculationResponse response =
                 pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
         assertEquals(new BigDecimal("1600.00"), response.extraAdultPrice());
+        assertEquals(new BigDecimal("7600.00"), response.grossAmount());
         assertEquals(new BigDecimal("7600.00"), response.totalAmount());
+
+        verify(pricingEngine).calculate(any(PricingCalculationRequest.class));
     }
 
     @Test
@@ -167,11 +222,14 @@ class HotelPricingServiceImplTest {
                 createInventory(checkIn.plusDays(1), 10, 0, 0, 0, "3000.00")
         ));
 
+        mockPricingEngine();
+
         HotelPriceCalculationResponse response =
                 pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
         assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
         assertEquals(new BigDecimal("0.00"), response.extraChildCharges());
+        assertEquals(new BigDecimal("6000.00"), response.grossAmount());
         assertEquals(new BigDecimal("6000.00"), response.totalAmount());
     }
 
@@ -186,6 +244,8 @@ class HotelPricingServiceImplTest {
                 createInventory(checkIn, 10, 0, 0, 0, "2500.00"),
                 createInventory(checkIn.plusDays(1), 10, 0, 0, 0, "3500.00")
         ));
+
+        mockPricingEngine();
 
         HotelPriceCalculationResponse response =
                 pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
@@ -218,6 +278,8 @@ class HotelPricingServiceImplTest {
                 createInventory(checkIn.plusDays(1), 2, 0, 0, 0, "3000.00")
         ));
 
+        mockPricingEngine();
+
         HotelPriceCalculationResponse response =
                 pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
 
@@ -225,6 +287,33 @@ class HotelPricingServiceImplTest {
         assertEquals(new BigDecimal("0.00"), response.extraAdultPrice());
         assertEquals(new BigDecimal("0.00"), response.extraChildCharges());
         assertEquals(new BigDecimal("12000.00"), response.totalAmount());
+    }
+
+    @Test
+    void calculatePrice_shouldSendCorrectRequestToPricingEngine() {
+
+        HotelPriceCalculationRequest request = createRequest(2, 0);
+
+        mockValidHotelAndRoomType();
+
+        mockInventory(List.of(
+                createInventory(checkIn, 10, 0, 0, 0, "3000.00"),
+                createInventory(checkIn.plusDays(1), 10, 0, 0, 0, "3000.00")
+        ));
+
+        mockPricingEngine();
+
+        pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request);
+
+        verify(pricingEngine).calculate(argThat(pricingRequest ->
+                pricingRequest.getModule() == PricingModule.HOTEL
+                        && pricingRequest.getReferenceId().equals(ROOM_TYPE_ID)
+                        && pricingRequest.getParentReferenceId().equals(HOTEL_ID)
+                        && pricingRequest.getBaseAmount()
+                        .compareTo(new BigDecimal("6000.00")) == 0
+                        && pricingRequest.getCurrency().equals(
+                        Currency.getInstance("INR"))
+        ));
     }
 
     // =========================================================
@@ -243,6 +332,8 @@ class HotelPricingServiceImplTest {
                 BusinessException.class,
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(pricingEngine);
     }
 
     @Test
@@ -261,6 +352,8 @@ class HotelPricingServiceImplTest {
                 BusinessException.class,
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(pricingEngine);
     }
 
     @Test
@@ -280,6 +373,8 @@ class HotelPricingServiceImplTest {
                 BusinessException.class,
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(pricingEngine);
     }
 
     @Test
@@ -298,6 +393,8 @@ class HotelPricingServiceImplTest {
                 BusinessException.class,
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(pricingEngine);
     }
 
     @Test
@@ -315,6 +412,8 @@ class HotelPricingServiceImplTest {
                 BusinessException.class,
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
+
+        verifyNoInteractions(pricingEngine);
     }
 
     // =========================================================
@@ -335,7 +434,7 @@ class HotelPricingServiceImplTest {
                 )
         );
 
-        verifyNoInteractions(roomTypeRepository, inventoryRepository);
+        verifyNoInteractions(roomTypeRepository, inventoryRepository, pricingEngine);
     }
 
     @Test
@@ -352,7 +451,7 @@ class HotelPricingServiceImplTest {
                 )
         );
 
-        verifyNoInteractions(roomTypeRepository, inventoryRepository);
+        verifyNoInteractions(roomTypeRepository, inventoryRepository, pricingEngine);
     }
 
     @Test
@@ -368,6 +467,8 @@ class HotelPricingServiceImplTest {
                         HOTEL_ID, ROOM_TYPE_ID, createRequest(2, 0)
                 )
         );
+
+        verifyNoInteractions(roomTypeRepository, inventoryRepository, pricingEngine);
     }
 
     // =========================================================
@@ -392,7 +493,7 @@ class HotelPricingServiceImplTest {
                 )
         );
 
-        verifyNoInteractions(inventoryRepository);
+        verifyNoInteractions(inventoryRepository, pricingEngine);
     }
 
     @Test
@@ -411,7 +512,7 @@ class HotelPricingServiceImplTest {
                 )
         );
 
-        verifyNoInteractions(inventoryRepository);
+        verifyNoInteractions(inventoryRepository, pricingEngine);
     }
 
     // =========================================================
@@ -430,7 +531,7 @@ class HotelPricingServiceImplTest {
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
 
-        verifyNoInteractions(inventoryRepository);
+        verifyNoInteractions(inventoryRepository, pricingEngine);
     }
 
     @Test
@@ -445,7 +546,7 @@ class HotelPricingServiceImplTest {
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
 
-        verifyNoInteractions(inventoryRepository);
+        verifyNoInteractions(inventoryRepository, pricingEngine);
     }
 
     @Test
@@ -460,7 +561,7 @@ class HotelPricingServiceImplTest {
                 () -> pricingService.calculatePrice(HOTEL_ID, ROOM_TYPE_ID, request)
         );
 
-        verifyNoInteractions(inventoryRepository);
+        verifyNoInteractions(inventoryRepository, pricingEngine);
     }
 
     // =========================================================
@@ -476,7 +577,8 @@ class HotelPricingServiceImplTest {
         );
 
         verifyNoInteractions(
-                hotelRepository, roomTypeRepository, inventoryRepository
+                hotelRepository, roomTypeRepository,
+                inventoryRepository, pricingEngine
         );
     }
 
@@ -494,7 +596,8 @@ class HotelPricingServiceImplTest {
         );
 
         verifyNoInteractions(
-                hotelRepository, roomTypeRepository, inventoryRepository
+                hotelRepository, roomTypeRepository,
+                inventoryRepository, pricingEngine
         );
     }
 
@@ -510,7 +613,8 @@ class HotelPricingServiceImplTest {
         );
 
         verifyNoInteractions(
-                hotelRepository, roomTypeRepository, inventoryRepository
+                hotelRepository, roomTypeRepository,
+                inventoryRepository, pricingEngine
         );
     }
 
@@ -526,7 +630,8 @@ class HotelPricingServiceImplTest {
         );
 
         verifyNoInteractions(
-                hotelRepository, roomTypeRepository, inventoryRepository
+                hotelRepository, roomTypeRepository,
+                inventoryRepository, pricingEngine
         );
     }
 
@@ -542,7 +647,8 @@ class HotelPricingServiceImplTest {
         );
 
         verifyNoInteractions(
-                hotelRepository, roomTypeRepository, inventoryRepository
+                hotelRepository, roomTypeRepository,
+                inventoryRepository, pricingEngine
         );
     }
 

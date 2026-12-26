@@ -4,6 +4,7 @@ package com.yatraflow.customer.hotel.dto.request;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -31,4 +32,7 @@ public class HotelPriceCalculationRequest {
     @NotNull(message = "Room count is required")
     @Min(value = 1, message = "At least one room is required")
     private Integer rooms;
+
+    @Size(max = 50, message = "Coupon code cannot exceed 50 characters")
+    private String couponCode;
 }

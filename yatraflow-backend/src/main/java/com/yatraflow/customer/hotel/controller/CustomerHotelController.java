@@ -2,8 +2,10 @@ package com.yatraflow.customer.hotel.controller;
 
 import com.yatraflow.customer.hotel.dto.request.CustomerHotelSearchRequest;
 import com.yatraflow.customer.hotel.dto.request.CustomerRoomAvailabilityRequest;
+import com.yatraflow.customer.hotel.dto.request.HotelPriceCalculationRequest;
 import com.yatraflow.customer.hotel.dto.response.*;
 import com.yatraflow.customer.hotel.service.CustomerHotelService;
+import com.yatraflow.customer.hotel.service.HotelPricingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -29,6 +31,8 @@ import java.util.List;
 public class CustomerHotelController {
 
     private final CustomerHotelService customerHotelService;
+
+    private final HotelPricingService hotelPricingService;
 
     // =========================================================
     // HOTEL SEARCH / LISTING
@@ -139,6 +143,45 @@ public class CustomerHotelController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+
+    @PostMapping("/{hotelId}/room-types/{roomTypeId}/price")
+    @Operation(
+            summary = "Calculate hotel room price",
+            description = """
+                Calculates the complete room price for selected dates,
+                including nightly rates and additional guest charges.
+                """
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200",
+                    description = "Price calculated successfully"),
+            @ApiResponse(responseCode = "400",
+                    description = "Invalid pricing request"),
+            @ApiResponse(responseCode = "404",
+                    description = "Hotel or room type not found")
+    })
+    public ResponseEntity<HotelPriceCalculationResponse> calculateHotelPrice(
+
+            @PathVariable("hotelId")
+            @Positive(message = "Hotel ID must be greater than zero")
+            Long hotelId,
+
+            @PathVariable("roomTypeId")
+            @Positive(message = "Room type ID must be greater than zero")
+            Long roomTypeId,
+
+            @Valid @RequestBody HotelPriceCalculationRequest request
+            ){
+
+        HotelPriceCalculationResponse response = hotelPricingService.calculatePrice(
+                hotelId, roomTypeId, request);
+
+        return ResponseEntity.ok(response);
+
+
+
     }
 
     @Operation(

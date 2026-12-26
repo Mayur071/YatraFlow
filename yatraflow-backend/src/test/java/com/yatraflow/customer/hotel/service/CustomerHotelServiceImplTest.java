@@ -8,14 +8,17 @@ import com.yatraflow.admin.hotel.enums.HotelCategory;
 import com.yatraflow.admin.hotel.enums.HotelStatus;
 import com.yatraflow.admin.hotel.repository.HotelImageRepository;
 import com.yatraflow.admin.hotel.repository.HotelRepository;
-import com.yatraflow.admin.hotel.repository.projection.HotelAmenitySummary;
-import com.yatraflow.admin.hotel.repository.projection.HotelImageSummary;
+import com.yatraflow.admin.hotel.repository.HotelRoomInventoryRepository;
+import com.yatraflow.admin.hotel.repository.HotelRoomTypeRepository;
 import com.yatraflow.admin.location.entity.Location;
 import com.yatraflow.customer.hotel.dto.request.CustomerHotelSearchRequest;
 import com.yatraflow.customer.hotel.dto.response.CustomerHotelImageResponse;
 import com.yatraflow.customer.hotel.dto.response.CustomerHotelListResponse;
-
 import com.yatraflow.exception.ResourceNotFoundException;
+import com.yatraflow.search.hotel.document.HotelSearchDocument;
+import com.yatraflow.search.hotel.dto.HotelSearchCriteria;
+import com.yatraflow.search.hotel.service.HotelSearchService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,10 +31,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -46,6 +49,15 @@ class CustomerHotelServiceImplTest {
     @Mock
     private HotelImageRepository hotelImageRepository;
 
+    @Mock
+    private HotelRoomTypeRepository hotelRoomTypeRepository;
+
+    @Mock
+    private HotelRoomInventoryRepository hotelRoomInventoryRepository;
+
+    @Mock
+    private HotelSearchService hotelSearchService;
+
     @InjectMocks
     private CustomerHotelServiceImpl customerHotelService;
 
@@ -59,308 +71,207 @@ class CustomerHotelServiceImplTest {
     }
 
     // -------------------------------------------------
-    // SUCCESSFUL HOTEL LISTING
+    // ELASTICSEARCH HOTEL SEARCH
     // -------------------------------------------------
 
     @Test
     void searchHotels_shouldReturnHotelsSuccessfully() {
 
-        Hotel hotel = createHotel(1L, "Taj Hotel");
+        HotelSearchDocument document =
+                createSearchDocument(1L, "Taj Hotel", null, Set.of());
 
-        Page<Hotel> hotelPage =
-                new PageImpl<>(List.of(hotel), pageable, 1);
-
-        when(hotelRepository.findAll(
-                any(Specification.class), eq(pageable)
-        )).thenReturn(hotelPage);
-
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
+        stubSearchResults(List.of(document), pageable, 1);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
+                customerHotelService.searchHotels(searchRequest, pageable);
 
         assertEquals(1, result.getTotalElements());
         assertEquals(1, result.getContent().size());
 
-        CustomerHotelListResponse response =
-                result.getContent().get(0);
+        CustomerHotelListResponse response = result.getContent().get(0);
 
-        assertEquals(1L, response
-                .hotelId());
-        assertEquals("Taj Hotel", response.name());
-        assertEquals("Mumbai", response.locationName());
-        assertNull(response.featuredImageUrl());
-        assertTrue(response.amenities().isEmpty());
-
-        verify(hotelRepository).findAll(
-                any(Specification.class), eq(pageable)
+        assertAll(
+                () -> assertEquals(1L, response.hotelId()),
+                () -> assertEquals("Taj Hotel", response.name()),
+                () -> assertEquals("Mumbai", response.locationName()),
+                () -> assertNull(response.featuredImageUrl()),
+                () -> assertTrue(response.amenities().isEmpty())
         );
 
-        verify(hotelImageRepository)
-                .findImageSummariesByHotelIds(List.of(1L));
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
+        );
 
-        verify(hotelRepository)
-                .findAmenitiesByHotelIds(List.of(1L));
+        verifyNoInteractions(hotelRepository, hotelImageRepository);
     }
 
     // -------------------------------------------------
-    // FEATURED IMAGE SELECTION
+    // FEATURED IMAGE MAPPING FROM ELASTICSEARCH
     // -------------------------------------------------
 
     @Test
-    void searchHotels_shouldSelectFeaturedImage() {
+    void searchHotels_shouldMapFeaturedImageFromSearchDocument() {
 
-        Hotel hotel = createHotel(1L, "Taj Hotel");
+        HotelSearchDocument document =
+                createSearchDocument(
+                        1L,
+                        "Taj Hotel",
+                        "featured.jpg",
+                        Set.of()
+                );
 
-        Page<Hotel> hotelPage =
-                new PageImpl<>(List.of(hotel), pageable, 1);
-
-        HotelImageSummary normalImage =
-                createImage(1L, "normal.jpg", false, 1);
-
-        HotelImageSummary featuredImage =
-                createImage(1L, "featured.jpg", true, 2);
-
-        mockHotelPage(hotelPage);
-
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of(normalImage, featuredImage));
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
+        stubSearchResults(List.of(document), pageable, 1);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
+                customerHotelService.searchHotels(searchRequest, pageable);
 
         assertEquals(
                 "featured.jpg",
                 result.getContent().get(0).featuredImageUrl()
         );
+
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
+        );
+
+        verifyNoInteractions(hotelRepository, hotelImageRepository);
     }
 
     // -------------------------------------------------
-    // IMAGE FALLBACK
+    // NULL IMAGE MAPPING
     // -------------------------------------------------
 
     @Test
-    void searchHotels_shouldSelectFirstImageWhenNoFeaturedImageExists() {
+    void searchHotels_shouldReturnNullImageWhenNoFeaturedImageExists() {
 
-        Hotel hotel = createHotel(1L, "Taj Hotel");
+        HotelSearchDocument document =
+                createSearchDocument(1L, "Taj Hotel", null, Set.of());
 
-        Page<Hotel> hotelPage =
-                new PageImpl<>(List.of(hotel), pageable, 1);
-
-        HotelImageSummary secondImage =
-                createImage(1L, "second.jpg", false, 2);
-
-        HotelImageSummary firstImage =
-                createImage(1L, "first.jpg", false, 1);
-
-        mockHotelPage(hotelPage);
-
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of(secondImage, firstImage));
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
+        stubSearchResults(List.of(document), pageable, 1);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
+                customerHotelService.searchHotels(searchRequest, pageable);
 
-        assertEquals(
-                "first.jpg",
-                result.getContent().get(0).featuredImageUrl()
+        assertNull(result.getContent().get(0).featuredImageUrl());
+
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
         );
     }
 
     // -------------------------------------------------
-    // NO IMAGES
-    // -------------------------------------------------
-
-    @Test
-    void searchHotels_shouldReturnNullImageWhenNoImagesExist() {
-
-        Hotel hotel = createHotel(1L, "Taj Hotel");
-
-        mockHotelPage(
-                new PageImpl<>(List.of(hotel), pageable, 1)
-        );
-
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
-
-        Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
-
-        assertNull(
-                result.getContent().get(0).featuredImageUrl()
-        );
-    }
-
-    // -------------------------------------------------
-    // AMENITIES MAPPING
+    // AMENITIES MAPPING FROM ELASTICSEARCH
     // -------------------------------------------------
 
     @Test
     void searchHotels_shouldMapMultipleAmenities() {
 
-        Hotel hotel = createHotel(1L, "Taj Hotel");
-
-        mockHotelPage(
-                new PageImpl<>(List.of(hotel), pageable, 1)
+        Set<HotelAmenity> amenities = Set.of(
+                HotelAmenity.FREE_WIFI,
+                HotelAmenity.SWIMMING_POOL
         );
 
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
+        HotelSearchDocument document =
+                createSearchDocument(1L, "Taj Hotel", null, amenities);
 
-        HotelAmenitySummary wifi =
-                createAmenity(1L, HotelAmenity.FREE_WIFI);
-
-        HotelAmenitySummary pool =
-                createAmenity(1L, HotelAmenity.SWIMMING_POOL);
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of(wifi, pool));
+        stubSearchResults(List.of(document), pageable, 1);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
+                customerHotelService.searchHotels(searchRequest, pageable);
 
-        CustomerHotelListResponse response =
-                result.getContent().get(0);
+        CustomerHotelListResponse response = result.getContent().get(0);
 
         assertEquals(2, response.amenities().size());
+        assertTrue(response.amenities().contains(HotelAmenity.FREE_WIFI));
+        assertTrue(response.amenities().contains(HotelAmenity.SWIMMING_POOL));
 
-        assertTrue(response.amenities()
-                .contains(HotelAmenity.FREE_WIFI));
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
+        );
 
-        assertTrue(response.amenities()
-                .contains(HotelAmenity.SWIMMING_POOL));
+        verifyNoInteractions(hotelRepository, hotelImageRepository);
     }
 
     // -------------------------------------------------
-    // MULTIPLE HOTELS
+    // MULTIPLE HOTELS MAPPING
     // -------------------------------------------------
 
-
     @Test
-    void searchHotels_shouldMapImagesAndAmenitiesForMultipleHotels() {
+    void searchHotels_shouldMapMultipleHotelsFromSearchDocuments() {
 
-        Hotel hotel1 = createHotel(1L, "Taj Hotel");
-        Hotel hotel2 = createHotel(2L, "ITC Hotel");
+        HotelSearchDocument tajHotel =
+                createSearchDocument(
+                        1L,
+                        "Taj Hotel",
+                        "taj.jpg",
+                        Set.of(HotelAmenity.FREE_WIFI)
+                );
 
-        mockHotelPage(
-                new PageImpl<>(
-                        List.of(hotel1, hotel2),
-                        pageable,
-                        2
+        HotelSearchDocument itcHotel =
+                createSearchDocument(
+                        2L,
+                        "ITC Hotel",
+                        "itc.jpg",
+                        Set.of(HotelAmenity.PARKING)
+                );
+
+        stubSearchResults(
+                List.of(tajHotel, itcHotel),
+                pageable,
+                2
+        );
+
+        Page<CustomerHotelListResponse> result =
+                customerHotelService.searchHotels(searchRequest, pageable);
+
+        assertEquals(2, result.getTotalElements());
+        assertEquals(2, result.getContent().size());
+
+        CustomerHotelListResponse tajResponse = result.getContent().get(0);
+        CustomerHotelListResponse itcResponse = result.getContent().get(1);
+
+        assertAll(
+                () -> assertEquals("Taj Hotel", tajResponse.name()),
+                () -> assertEquals("taj.jpg", tajResponse.featuredImageUrl()),
+                () -> assertTrue(
+                        tajResponse.amenities().contains(HotelAmenity.FREE_WIFI)
+                ),
+
+                () -> assertEquals("ITC Hotel", itcResponse.name()),
+                () -> assertEquals("itc.jpg", itcResponse.featuredImageUrl()),
+                () -> assertTrue(
+                        itcResponse.amenities().contains(HotelAmenity.PARKING)
                 )
         );
 
-        // Create mocks BEFORE starting repository stubbing
-        HotelImageSummary tajImage =
-                createImage(1L, "taj.jpg", true, 1);
-
-        HotelImageSummary itcImage =
-                createImage(2L, "itc.jpg", true, 1);
-
-        HotelAmenitySummary wifi =
-                createAmenity(1L, HotelAmenity.FREE_WIFI);
-
-        HotelAmenitySummary parking =
-                createAmenity(2L, HotelAmenity.PARKING);
-
-        // Now stub repository methods
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L, 2L)
-        )).thenReturn(List.of(tajImage, itcImage));
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L, 2L)
-        )).thenReturn(List.of(wifi, parking));
-
-        // Execute
-        Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
-
-        // Verify
-        assertEquals(2, result.getTotalElements());
-
-        assertEquals(
-                "taj.jpg",
-                result.getContent().get(0).featuredImageUrl()
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
         );
 
-        assertEquals(
-                "itc.jpg",
-                result.getContent().get(1).featuredImageUrl()
-        );
-
-        assertTrue(result.getContent().get(0).amenities()
-                .contains(HotelAmenity.FREE_WIFI));
-
-        assertTrue(result.getContent().get(1).amenities()
-                .contains(HotelAmenity.PARKING));
-
-        verify(hotelImageRepository, times(1))
-                .findImageSummariesByHotelIds(List.of(1L, 2L));
-
-        verify(hotelRepository, times(1))
-                .findAmenitiesByHotelIds(List.of(1L, 2L));
+        verifyNoInteractions(hotelRepository, hotelImageRepository);
     }
 
     // -------------------------------------------------
-    // EMPTY PAGE
+    // EMPTY SEARCH RESULTS
     // -------------------------------------------------
 
     @Test
-    void searchHotels_shouldReturnEmptyPageWithoutBatchQueries() {
+    void searchHotels_shouldReturnEmptyPageWithoutDatabaseQueries() {
 
-        Page<Hotel> emptyPage =
-                new PageImpl<>(List.of(), pageable, 0);
-
-        mockHotelPage(emptyPage);
+        stubSearchResults(List.of(), pageable, 0);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, pageable
-                );
+                customerHotelService.searchHotels(searchRequest, pageable);
 
+        assertNotNull(result);
         assertTrue(result.isEmpty());
         assertEquals(0, result.getTotalElements());
 
-        verifyNoInteractions(hotelImageRepository);
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(pageable)
+        );
 
-        verify(hotelRepository, never())
-                .findAmenitiesByHotelIds(anyList());
+        verifyNoInteractions(hotelRepository, hotelImageRepository);
     }
 
     // -------------------------------------------------
@@ -370,104 +281,67 @@ class CustomerHotelServiceImplTest {
     @Test
     void searchHotels_shouldPreservePaginationMetadata() {
 
-        Hotel hotel = createHotel(1L, "Taj Hotel");
-
-        Page<Hotel> hotelPage =
-                new PageImpl<>(
-                        List.of(hotel),
-                        PageRequest.of(1, 10),
-                        25
-                );
-
         Pageable secondPage = PageRequest.of(1, 10);
 
-        when(hotelRepository.findAll(
-                any(Specification.class), eq(secondPage)
-        )).thenReturn(hotelPage);
+        HotelSearchDocument document =
+                createSearchDocument(11L, "Taj Hotel", null, Set.of());
 
-        when(hotelImageRepository.findImageSummariesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
-
-        when(hotelRepository.findAmenitiesByHotelIds(
-                List.of(1L)
-        )).thenReturn(List.of());
+        stubSearchResults(List.of(document), secondPage, 25);
 
         Page<CustomerHotelListResponse> result =
-                customerHotelService.searchHotels(
-                        searchRequest, secondPage
-                );
+                customerHotelService.searchHotels(searchRequest, secondPage);
 
         assertEquals(25, result.getTotalElements());
         assertEquals(1, result.getNumber());
         assertEquals(10, result.getSize());
         assertEquals(3, result.getTotalPages());
-    }
+        assertEquals(1, result.getContent().size());
 
-    // -------------------------------------------------
-    // HELPERS
-    // -------------------------------------------------
-
-    private Hotel createHotel(Long id, String name) {
-
-        Location location = new Location();
-        location.setId(100L);
-        location.setName("Mumbai");
-        location.setDisplayName("Mumbai");
-        location.setState("Maharashtra");
-        location.setCountry("India");
-
-        Hotel hotel = new Hotel();
-        hotel.setId(id);
-        hotel.setName(name);
-        hotel.setSlug(name.toLowerCase().replace(" ", "-"));
-        hotel.setCategory(HotelCategory.LUXURY);
-        hotel.setStarRating(5);
-        hotel.setAddress("Mumbai, Maharashtra");
-        hotel.setFeatured(false);
-        hotel.setLocation(location);
-
-        return hotel;
-    }
-
-    private HotelImageSummary createImage(
-            Long hotelId,
-            String imageUrl,
-            boolean featured,
-            Integer displayOrder
-    ) {
-        HotelImageSummary image = mock(
-                HotelImageSummary.class,
-                org.mockito.Mockito.withSettings().lenient()
+        verify(hotelSearchService).searchHotels(
+                any(HotelSearchCriteria.class), eq(secondPage)
         );
-
-        when(image.getHotelId()).thenReturn(hotelId);
-        when(image.getImageUrl()).thenReturn(imageUrl);
-        when(image.getFeatured()).thenReturn(featured);
-        when(image.getDisplayOrder()).thenReturn(displayOrder);
-
-        return image;
     }
 
-    private HotelAmenitySummary createAmenity(
-            Long hotelId,
-            HotelAmenity amenity
+    // -------------------------------------------------
+    // ELASTICSEARCH TEST HELPERS
+    // -------------------------------------------------
+
+    private void stubSearchResults(
+            List<HotelSearchDocument> documents,
+            Pageable requestedPage,
+            long totalElements
     ) {
+        Page<HotelSearchDocument> searchPage =
+                new PageImpl<>(documents, requestedPage, totalElements);
 
-        HotelAmenitySummary summary =
-                mock(HotelAmenitySummary.class);
-
-        when(summary.getHotelId()).thenReturn(hotelId);
-        when(summary.getAmenity()).thenReturn(amenity);
-
-        return summary;
+        when(hotelSearchService.searchHotels(
+                any(HotelSearchCriteria.class),
+                eq(requestedPage)
+        )).thenReturn(searchPage);
     }
 
-    private void mockHotelPage(Page<Hotel> hotelPage) {
-
-        when(hotelRepository.findAll(
-                any(Specification.class), eq(pageable)
-        )).thenReturn(hotelPage);
+    private HotelSearchDocument createSearchDocument(
+            Long id,
+            String name,
+            String featuredImageUrl,
+            Set<HotelAmenity> amenities
+    ) {
+        return HotelSearchDocument.builder()
+                .id(id.toString())
+                .name(name)
+                .slug(name.toLowerCase().replace(" ", "-"))
+                .category(HotelCategory.LUXURY)
+                .starRating(5)
+                .locationName("Mumbai")
+                .locationDisplayName("Mumbai")
+                .state("Maharashtra")
+                .country("India")
+                .address("Mumbai, Maharashtra")
+                .featuredImageUrl(featuredImageUrl)
+                .amenities(amenities)
+                .featured(false)
+                .active(true)
+                .build();
     }
 
     // -------------------------------------------------
@@ -506,26 +380,28 @@ class CustomerHotelServiceImplTest {
 
         assertAll(
                 () -> assertEquals(101L, result.get(0).imageId()),
-                () -> assertEquals("taj-exterior.jpg",
-                        result.get(0).imageUrl()),
-                () -> assertEquals("Hotel exterior",
-                        result.get(0).altText()),
+                () -> assertEquals(
+                        "taj-exterior.jpg", result.get(0).imageUrl()
+                ),
+                () -> assertEquals(
+                        "Hotel exterior", result.get(0).altText()
+                ),
                 () -> assertEquals(1, result.get(0).displayOrder()),
                 () -> assertTrue(result.get(0).featured()),
 
                 () -> assertEquals(102L, result.get(1).imageId()),
-                () -> assertEquals("taj-pool.jpg",
-                        result.get(1).imageUrl()),
-                () -> assertEquals("Swimming pool",
-                        result.get(1).altText()),
+                () -> assertEquals(
+                        "taj-pool.jpg", result.get(1).imageUrl()
+                ),
+                () -> assertEquals(
+                        "Swimming pool", result.get(1).altText()
+                ),
                 () -> assertEquals(2, result.get(1).displayOrder()),
                 () -> assertFalse(result.get(1).featured())
         );
 
         verify(hotelRepository)
-                .findActiveCustomerHotelById(
-                        hotelId, HotelStatus.ACTIVE
-                );
+                .findActiveCustomerHotelById(hotelId, HotelStatus.ACTIVE);
 
         verify(hotelImageRepository)
                 .findByHotelIdOrderByDisplayOrderAsc(hotelId);
@@ -571,16 +447,36 @@ class CustomerHotelServiceImplTest {
         );
 
         verify(hotelRepository)
-                .findActiveCustomerHotelById(
-                        hotelId, HotelStatus.ACTIVE
-                );
+                .findActiveCustomerHotelById(hotelId, HotelStatus.ACTIVE);
 
         verifyNoInteractions(hotelImageRepository);
     }
 
     // -------------------------------------------------
-    // HOTEL IMAGE TEST HELPER
+    // HOTEL IMAGE GALLERY HELPERS
     // -------------------------------------------------
+
+    private Hotel createHotel(Long id, String name) {
+
+        Location location = new Location();
+        location.setId(100L);
+        location.setName("Mumbai");
+        location.setDisplayName("Mumbai");
+        location.setState("Maharashtra");
+        location.setCountry("India");
+
+        Hotel hotel = new Hotel();
+        hotel.setId(id);
+        hotel.setName(name);
+        hotel.setSlug(name.toLowerCase().replace(" ", "-"));
+        hotel.setCategory(HotelCategory.LUXURY);
+        hotel.setStarRating(5);
+        hotel.setAddress("Mumbai, Maharashtra");
+        hotel.setFeatured(false);
+        hotel.setLocation(location);
+
+        return hotel;
+    }
 
     private HotelImage createHotelImage(
             Long id,
@@ -589,7 +485,6 @@ class CustomerHotelServiceImplTest {
             Integer displayOrder,
             Boolean featured
     ) {
-
         HotelImage image = new HotelImage();
 
         image.setId(id);
@@ -600,5 +495,4 @@ class CustomerHotelServiceImplTest {
 
         return image;
     }
-
 }

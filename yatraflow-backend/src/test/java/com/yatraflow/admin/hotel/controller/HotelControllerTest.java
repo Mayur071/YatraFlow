@@ -6,6 +6,7 @@ import com.yatraflow.admin.hotel.dto.response.*;
 import com.yatraflow.admin.hotel.enums.*;
 import com.yatraflow.admin.hotel.services.HotelService;
 
+import com.yatraflow.search.hotel.service.HotelBulkReindexService;
 import com.yatraflow.security.jwt.JwtService;
 import com.yatraflow.user.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(HotelController.class)
+@WebMvcTest(
+        value = HotelController.class,
+        properties = {
+                "cloudinary.cloud-name=test-cloud",
+                "cloudinary.api-key=test-api-key",
+                "cloudinary.api-secret=test-api-secret"
+        }
+)
 @AutoConfigureMockMvc(addFilters = false)
 class HotelControllerTest {
 
@@ -46,6 +54,9 @@ class HotelControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private HotelBulkReindexService hotelBulkReindexService;
 
     private static final String BASE_URL = "/api/v1/admin/hotels";
 
