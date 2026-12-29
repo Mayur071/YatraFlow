@@ -28,7 +28,6 @@ public class HotelBookingExpiryServiceImpl
 
 
     @Override
-    @Transactional(readOnly = true)
     public int expirePendingBookings() {
 
         Instant now = Instant.now();

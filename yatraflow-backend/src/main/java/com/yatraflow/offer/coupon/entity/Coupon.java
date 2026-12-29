@@ -124,6 +124,12 @@ public class Coupon {
     private Integer usedCount = 0;
 
     @NotNull
+    @Builder.Default
+    @Min(0)
+    @Column(name = "reserved_count", nullable = false)
+    private Integer reservedCount = 0;
+
+    @NotNull
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false, length = 20)

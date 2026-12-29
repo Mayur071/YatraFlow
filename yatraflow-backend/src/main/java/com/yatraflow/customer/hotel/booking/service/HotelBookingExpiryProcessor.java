@@ -8,6 +8,8 @@ import com.yatraflow.customer.hotel.booking.repository.HotelBookingRepository;
 
 import com.yatraflow.exception.ResourceNotFoundException;
 
+import com.yatraflow.offer.coupon.service.CouponReservationService;
+import com.yatraflow.pricing.enums.PricingModule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,6 +26,8 @@ public class HotelBookingExpiryProcessor {
     private final HotelBookingRepository bookingRepository;
 
     private final HotelInventoryReservationService inventoryReservationService;
+
+    private final CouponReservationService couponReservationService;
 
 
     @Transactional
@@ -90,6 +94,13 @@ public class HotelBookingExpiryProcessor {
                 booking.getCheckOutDate(),
                 booking.getRooms()
         );
+
+        // Release coupon reservation if present.
+        couponReservationService.releaseCoupon(
+                PricingModule.HOTEL,
+                booking.getBookingReference()
+        );
+
 
         booking.setBookingStatus(BookingStatus.EXPIRED);
         booking.setHoldExpiresAt(null);

@@ -21,6 +21,9 @@ import com.yatraflow.customer.hotel.service.HotelPricingService;
 import com.yatraflow.exception.BusinessException;
 import com.yatraflow.exception.ResourceNotFoundException;
 
+import com.yatraflow.offer.coupon.service.CouponReservationService;
+import com.yatraflow.offer.coupon.validation.CouponEligibilityContext;
+import com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.user.entity.User;
 import com.yatraflow.user.service.UserService;
 
@@ -35,6 +38,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -46,7 +50,10 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+
 public class HotelBookingServiceImpl implements HotelBookingService {
+
+    private final CouponReservationService couponReservationService;
 
     private static final int MAX_STAY_NIGHTS = 30;
     private static final int MAX_ROOMS_PER_BOOKING = 10;
@@ -153,6 +160,31 @@ public class HotelBookingServiceImpl implements HotelBookingService {
         );
 
         HotelBooking savedBooking = bookingRepository.save(booking);
+
+        String couponCode = savedBooking.getCouponCode();
+
+        if (couponCode != null && !couponCode.isBlank()) {
+
+            CouponEligibilityContext eligibilityContext =
+                    new CouponEligibilityContext(
+                            savedBooking.getRoomType().getId(),
+                            savedBooking.getRoomType().getHotel().getId(),
+                            savedBooking.getGrossAmount()
+                    );
+
+            couponReservationService.reserveCoupon(
+                    couponCode,
+                    PricingModule.HOTEL,
+                    savedBooking.getBookingReference(),
+                    eligibilityContext
+            );
+
+            log.info(
+                    "Hotel coupon reservation completed. bookingReference={}, roomTypeId={}",
+                    savedBooking.getBookingReference(),
+                    savedBooking.getRoomType().getId()
+            );
+        }
 
         log.info(
                 "Hotel booking created. bookingReference={}, userId={}, hotelId={}, roomTypeId={}, amount={}, currency={}",
@@ -315,6 +347,12 @@ public class HotelBookingServiceImpl implements HotelBookingService {
                 booking.getRooms()
         );
 
+        // Release coupon reservation if present.
+        couponReservationService.releaseCoupon(
+                PricingModule.HOTEL,
+                booking.getBookingReference()
+        );
+
         booking.setBookingStatus(BookingStatus.CANCELLED);
         booking.setCancelledAt(now);
         booking.setHoldExpiresAt(null);
@@ -331,6 +369,8 @@ public class HotelBookingServiceImpl implements HotelBookingService {
 
         return hotelBookingMapper.toResponse(updatedBooking);
     }
+
+
 
 
     // =========================================================
@@ -492,6 +532,15 @@ public class HotelBookingServiceImpl implements HotelBookingService {
 
             throw new BusinessException(
                     "Unable to validate the final booking price."
+            );
+        }
+
+        if (request.getCouponCode() != null
+                && !request.getCouponCode().isBlank()
+                && price.discountAmount().compareTo(BigDecimal.ZERO) <= 0) {
+
+            throw new BusinessException(
+                    "The applied coupon did not produce a valid discount."
             );
         }
     }

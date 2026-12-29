@@ -123,11 +123,6 @@ public class HotelInventoryReservationServiceImpl implements HotelInventoryReser
 
             }
 
-            if (!checkOutDate.isAfter(checkInDate)) {
-                throw new BusinessException(
-                        "Check-out date must be after check-in date."
-                );
-            }
         }
 
         for (HotelRoomInventory inventory : inventories) {
@@ -327,6 +322,12 @@ public class HotelInventoryReservationServiceImpl implements HotelInventoryReser
         if (nights > 30) {
             throw new BusinessException(
                     "Maximum booking duration is 30 nights."
+            );
+        }
+
+        if (!checkOutDate.isAfter(checkInDate)) {
+            throw new BusinessException(
+                    "Check-out date must be after check-in date."
             );
         }
 

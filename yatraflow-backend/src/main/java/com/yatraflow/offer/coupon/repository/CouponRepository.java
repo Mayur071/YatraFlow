@@ -4,9 +4,11 @@ import com.yatraflow.offer.coupon.entity.Coupon;
 import com.yatraflow.offer.coupon.enums.CouponStatus;
 import com.yatraflow.pricing.enums.PricingModule;
 import com.yatraflow.pricing.enums.PricingScope;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -38,7 +40,7 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
               AND c.status = :status
               AND c.startDate <= :date
               AND (c.endDate IS NULL OR c.endDate >= :date)
-              AND c.usedCount < c.usageLimit
+              AND (c.usedCount + c.reservedCount) < c.usageLimit
               AND (
                     c.scope = :globalScope
 
@@ -95,6 +97,61 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
             @Param("couponId") Long couponId,
             @Param("version") Long version,
             @Param("status") CouponStatus status
+    );
+
+    // Reserve one coupon usage for a pending booking.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Coupon c
+        SET c.reservedCount = c.reservedCount + 1,
+            c.version = c.version + 1
+        WHERE c.id = :couponId
+          AND c.status = :status
+          AND c.startDate <= :date
+          AND (c.endDate IS NULL OR c.endDate >= :date)
+          AND (c.usedCount + c.reservedCount) < c.usageLimit
+        """)
+    int reserveUsageIfAvailable(
+            @Param("couponId") Long couponId,
+            @Param("status") CouponStatus status,
+            @Param("date") LocalDate date
+    );
+
+
+    // Release a previously reserved coupon usage.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Coupon c
+        SET c.reservedCount = c.reservedCount - 1,
+            c.version = c.version + 1
+        WHERE c.id = :couponId
+          AND c.reservedCount > 0
+        """)
+    int releaseReservedUsage(@Param("couponId") Long couponId);
+
+
+    // Convert a reservation into a successful redemption.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Coupon c
+        SET c.reservedCount = c.reservedCount - 1,
+            c.usedCount = c.usedCount + 1,
+            c.version = c.version + 1
+        WHERE c.id = :couponId
+          AND c.reservedCount > 0
+        """)
+    int redeemReservedUsage(
+            @Param("couponId") Long couponId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT coupon
+        FROM Coupon coupon
+        WHERE LOWER(coupon.code) = LOWER(:code)
+        """)
+    Optional<Coupon> findByCodeWithLock(
+            @Param("code") String code
     );
 
 }
