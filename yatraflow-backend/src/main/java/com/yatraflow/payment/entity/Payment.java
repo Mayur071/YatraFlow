@@ -1,6 +1,6 @@
 package com.yatraflow.payment.entity;
 
-import com.yatraflow.customer.hotel.booking.enums.PaymentStatus;
+import com.yatraflow.payment.enums.PaymentStatus;
 import com.yatraflow.payment.enums.PaymentMethod;
 import com.yatraflow.payment.enums.PaymentPurpose;
 import com.yatraflow.pricing.enums.PricingModule;

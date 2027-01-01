@@ -35,4 +35,15 @@ public interface PaymentAttemptRepository
     );
 
     boolean existsByProviderReference(String providerReference);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT attempt
+        FROM PaymentAttempt attempt
+        WHERE attempt.payment.id = :paymentId
+        ORDER BY attempt.createdAt DESC
+        """)
+    List<PaymentAttempt> findByPaymentIdWithLock(
+            @Param("paymentId") Long paymentId
+    );
 }

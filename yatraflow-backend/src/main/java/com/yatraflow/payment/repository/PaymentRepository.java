@@ -55,4 +55,23 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("bookingReference") String bookingReference,
             @Param("status") PaymentStatus status
     );
+
+    Optional<Payment> findByIdempotencyKeyAndUserId(
+            String idempotencyKey,
+            Long userId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT payment
+        FROM Payment payment
+        WHERE payment.idempotencyKey = :idempotencyKey
+          AND payment.user.id = :userId
+        """)
+    Optional<Payment> findByIdempotencyKeyAndUserIdWithLock(
+            @Param("idempotencyKey") String idempotencyKey,
+            @Param("userId") Long userId
+    );
+
+
 }
